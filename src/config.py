@@ -1,6 +1,9 @@
 from PyQt5.QtCore import QRect
 from PyQt5.QtGui import QColor
 
+# Qt-free shared constants / definitions (also used by the offline exporter).
+from .definitions import TICKRATE, WEAPON_ACCURACY_VELOCITY
+
 
 ######################### Path configuration #########################
 DEMO_PATH = r""
@@ -131,47 +134,10 @@ KEY_LAYOUT = {
     for item in KEYS
 }
 
-# Tick rate
-TICKRATE = 64
+# TICKRATE and WEAPON_ACCURACY_VELOCITY are imported from .definitions above.
 
 ######################### Fixed data #########################
 
-# Weapon accuracy cutoff speed (u/s)
-WEAPON_ACCURACY_VELOCITY = {
-    "AK-47": 73.1,
-    "AUG": 74.8,
-    "AWP": 33,
-    "FAMAS": 74.8,
-    "G3SG1": 40.8,
-    "Galil AR": 73.1,
-    "M249": 66.3,
-    "M4A4": 76.5,
-    "SG 553": 71.4,
-    "SCAR-20": 40.8,
-    "SSG 08": 78.2,
-    "XM1014": 73.1,
-    "Negev": 51,
-    "Sawed-Off": 71.4,
-    "MP5-SD": 79.9,
-    "UMP-45": 78.2,
-    "PP-Bizon": 81.6,
-    "MAC-10": 81.6,
-    "P90": 78.2,
-    "MP7": 74.8,
-    "MP9": 81.6,
-    "Nova": 74.8,
-    "M4A1-S": 76.5,
-    "Desert Eagle": 78.2,
-    "Dual Berettas": 81.6,
-    "Five-SeveN": 81.6,
-    "Glock-18": 81.6,
-    "Tec-9": 81.6,
-    "P2000": 81.6,
-    "P250": 81.6,
-    "USP-S": 81.6,
-    "CZ75-Auto": 81.6,
-    "R8 Revolver": 180,
-}
 WEAPON_NAME = {
     "primary": [
         "AK-47",
