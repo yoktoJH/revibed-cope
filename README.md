@@ -16,7 +16,8 @@ It overlays the mouse trail, velocity curve and pressed keys, so you can review 
     - **Shot markers**: every bullet is plotted on the velocity curve
         - White filled circle = accurate but missed
         - Green filled circle = accurate and hit
-        - Red cross = fired while still moving (inaccurate)
+        - Green cross = inaccurate (fired while moving) but still hit
+        - Red cross = inaccurate and missed
 
 - **Key overlay**
     - Shows the keys the player is currently pressing (WASD, space, crouch, etc.)

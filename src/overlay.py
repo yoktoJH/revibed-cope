@@ -375,7 +375,10 @@ class VelocityOverlay:
             y = self._y(shot["speed"])
 
             if not shot.get("accurate", True):
-                pen = QPen(VELOCITY_INACCURATE_COLOR)
+                # Inaccurate (fired while moving): cross. Green if it still
+                # connected, red if it missed.
+                color = SHOT_HIT_COLOR if shot.get("hit") else VELOCITY_INACCURATE_COLOR
+                pen = QPen(color)
                 pen.setWidth(2)
                 painter.setPen(pen)
                 painter.setBrush(Qt.NoBrush)

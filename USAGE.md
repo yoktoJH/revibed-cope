@@ -175,7 +175,8 @@ moment at the right edge.
 | --- | --- |
 | White filled circle | Accurate shot that **missed** |
 | Green filled circle | Accurate shot that **hit** an enemy |
-| Red cross (`x`)     | Shot fired while still moving (**inaccurate**) |
+| Green cross (`x`)   | Inaccurate shot (fired while moving) that still **hit** |
+| Red cross (`x`)     | Inaccurate shot that **missed** |
 
 A marker's vertical position is the speed at the moment that bullet was fired,
 and its horizontal position is the tick it was fired on, so you can see exactly
