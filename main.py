@@ -11,12 +11,13 @@ from src.log_watcher import tail_console_log
 from src.demo_player import play_demo
 from src.config import PAUSE_KEY, SLOWMO_KEY, NORMALSPEED_KEY, FASTMO_KEY
 
-# 优先级：命令行参数 > 环境变量 DEMO_PATH > src/config.py 里的 DEMO_PATH > 下面这个默认值
-DEFAULT_DEMO_PATH = r"C:\Users\11523\AppData\Roaming\5E对战平台\demo\g161-20261104202603324790385_de_mirage.dem"
+# Priority: CLI argument > DEMO_PATH environment variable > src/config.py DEMO_PATH > fallback below
+# Optional fallback demo path. Leave empty to rely on the CLI/env/config value.
+DEFAULT_DEMO_PATH = r""
 
 
 def resolve_demo_path(argv) -> str:
-    """取出 DEMO 路径并规范化（避免 Windows 路径里的重复分隔符）"""
+    """Resolve the demo path and normalize it (avoids duplicate separators in Windows paths)."""
     candidates = [
         argv[1] if len(argv) > 1 else "",
         os.environ.get("DEMO_PATH", ""),
@@ -31,8 +32,8 @@ def resolve_demo_path(argv) -> str:
 
 def update_cfg(cfg_path: str = "game_config.cfg") -> None:
     """
-    更新 CS2 游戏配置文件
-    自动绑定暂停、快进、慢放等功能键
+    Update the CS2 game config file.
+    Automatically binds the pause, fast-forward and slow-motion keys.
     """
     lines = [
         f'alias "demopause" "demo_pause; bind {PAUSE_KEY} demoresume"',
@@ -51,7 +52,7 @@ def update_cfg(cfg_path: str = "game_config.cfg") -> None:
     with open(cfg_path, "w", encoding="utf-8") as f:
         f.write(content)
 
-    print(f"[OK] 配置文件已生成: {os.path.abspath(cfg_path)}")
+    print(f"[OK] Config file written: {os.path.abspath(cfg_path)}")
 
 
 if __name__ == "__main__":
@@ -61,9 +62,9 @@ if __name__ == "__main__":
     if demo_path:
         src.config.DEMO_PATH = demo_path
         if not os.path.exists(demo_path):
-            print(f"[警告] DEMO 文件不存在: {demo_path}")
+            print(f"[Warning] Demo file does not exist: {demo_path}")
     else:
-        print("[警告] 未指定 DEMO 路径，可用 `python main.py <demo路径>` 启动")
+        print("[Warning] No demo path given. Start with `python main.py <demo path>`")
 
     app = QApplication(sys.argv[:1])
 

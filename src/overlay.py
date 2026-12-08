@@ -1,7 +1,7 @@
 import time
 
 from PyQt5.QtCore import Qt, QTimer, QRect, QPointF
-from PyQt5.QtGui import QPainter, QPen, QFont
+from PyQt5.QtGui import QPainter, QPen, QFont, QColor
 from PyQt5.QtWidgets import QApplication, QWidget
 
 from .config import *
@@ -17,7 +17,7 @@ MAX_VELOCITY = 350
 
 
 def is_nan(value) -> bool:
-    """None / NaN 判断，兼容 numpy 标量"""
+    """None / NaN check, works with numpy scalars."""
     return value is None or value != value
 
 
@@ -25,7 +25,7 @@ _screen_size = None
 
 
 def get_screen_size():
-    """config 里填了分辨率就用 config 的，留空(None)则自动读取主屏分辨率"""
+    """Use the resolution from config if set; if None, read the primary screen resolution."""
     global _screen_size
     if _screen_size is None:
         if SCREEN_WIDTH and SCREEN_HEIGHT:
@@ -43,7 +43,7 @@ class KeyOverlay:
         self.current_weapon = ""
         self.key_timers = {}
 
-        # 初始化拖动矩形
+        # Initial drag rectangle
         self.rect = QRect(
             300,
             200,
@@ -76,7 +76,7 @@ class KeyOverlay:
             weapon = None
 
         if weapon != self.current_weapon:
-            # 死亡/观察者视角时 weapon 为 None，此时不要点亮任何切枪键
+            # When dead / spectator, weapon is None, so don't light up any weapon-switch key
             if weapon:
                 key = self.weapon_to_key(weapon)
                 if key in {"1", "2", "3", "4", "Z", "X", "C", "V"}:
@@ -90,7 +90,7 @@ class KeyOverlay:
     def paint(self, painter: QPainter):
         painter.setFont(QFont("Arial", 12, QFont.Bold))
         for key, r in KEY_LAYOUT.items():
-            # 平移原始按键布局到当前 rect 位置
+            # Offset the base key layout to the current rect position
             rect = QRect(
                 r.x() + self.rect.x(),
                 r.y() + self.rect.y(),
@@ -118,7 +118,7 @@ class MouseOverlay:
         self.width = screen_width * self.size_scale
         self.height = screen_height * self.size_scale
 
-        # 定义绘制区域，放在屏幕正中
+        # Define the drawing area, centered on the screen
         self.rect = QRect(
             int((screen_width - self.width) / 2),
             int((screen_height - self.height) / 2),
@@ -146,9 +146,10 @@ class MouseOverlay:
 
     def adjust_offset_if_wrap(self, yaw, pitch):
         """
-        检测鼠标点是否接近绘制区域边界(5%以内)，如果是则调整偏移量
+        Check whether the mouse point is close to the drawing-area border (within
+        5%); if so, adjust the offset.
         """
-        alpha = 0.05  # 边界阈值比例
+        alpha = 0.05  # Border threshold ratio
         center_yaw = 0
         center_pitch = 0
 
@@ -158,16 +159,16 @@ class MouseOverlay:
         y = (0.5 + (pitch + self.offset_pitch) / 180) * self.height * self.pitch_scale
 
         # print(x, y, yaw, pitch, self.offset_yaw, self.offset_pitch)
-        # 左右边界
+        # Left/right border
         if flag or x < self.width * alpha or x > self.width * (1 - alpha):
             flag = True
 
-        # 上下边界
+        # Top/bottom border
         if flag or y < self.height * alpha or y > self.height * (1 - alpha):
             flag = True
 
         if flag or mouse_offset_flag.is_set():
-            # 让当前点回到屏幕中心
+            # Bring the current point back to the screen center
             self.offset_yaw = center_yaw - yaw
             self.offset_pitch = center_pitch - pitch
             mouse_offset_flag.clear()
@@ -191,7 +192,7 @@ class MouseOverlay:
                 coords = []
                 break
 
-            # 映射到居中矩形坐标
+            # Map to the centered-rectangle coordinates
 
             x1 = (
                 0.5 - (yaw1 + self.offset_yaw) / 360
@@ -235,6 +236,13 @@ class MouseOverlay:
 
 
 class VelocityOverlay:
+    """Velocity curve + weapon accuracy cutoff + shot markers.
+
+    The horizontal axis is tick-based (window length = VELOCITY_TRAIL_DURATION
+    seconds * TICKRATE), so shot markers land exactly on the tick they occurred
+    on, unaffected by wall-clock jitter.
+    """
+
     def __init__(self):
         screen_width, screen_height = get_screen_size()
 
@@ -246,77 +254,88 @@ class VelocityOverlay:
 
         self.trail_duration = VELOCITY_TRAIL_DURATION
         self.max_velocity = MAX_VELOCITY
+        # Each element: (tick, speed, pressed_keys)
         self.velocity_data = []
+        # Shot points for the whole match: [{tick, speed, accurate, hit, weapon}, ...]
+        self.shots = []
+        self.current_tick = 0
         self.weapon = ""
 
         self.dragging = False
         self.drag_offset = None
 
-    def update_velocity(self, v, pressed_keys=set(), weapon_name=""):
-        timestamp = time.time()
+    def set_shots(self, shots):
+        """Set the shot points for the whole match. Called once by demo_player after parsing."""
+        self.shots = sorted(shots, key=lambda s: s["tick"])
+
+    def update_velocity(self, v, pressed_keys=set(), weapon_name="", tick=0):
         if is_nan(v):
             v = 0.0
-        self.weapon = weapon_name
-        self.velocity_data.append((v, timestamp, pressed_keys))
+        # When dead / spectator, weapon is NaN; keep an empty string so the cutoff isn't misjudged
+        self.weapon = "" if is_nan(weapon_name) else weapon_name
+        self.current_tick = int(tick)
+
+        self.velocity_data.append((self.current_tick, float(v), pressed_keys))
+
+        window_ticks = self._window_ticks()
+        window_start = self.current_tick - window_ticks
         self.velocity_data = [
-            (s, t, keys)
-            for s, t, keys in self.velocity_data
-            if timestamp - t <= self.trail_duration
+            (t, s, keys)
+            for t, s, keys in self.velocity_data
+            if window_start <= t <= self.current_tick
         ]
 
+    def _window_ticks(self):
+        return max(1, int(self.trail_duration * TICKRATE))
+
+    def _x(self, tick, window_start, window_ticks):
+        frac = (tick - window_start) / window_ticks
+        return self.rect.x() + frac * self.rect.width()
+
+    def _y(self, speed):
+        clamped = min(max(speed, 0.0), self.max_velocity)
+        return (
+            self.rect.y()
+            + self.rect.height()
+            - (clamped / self.max_velocity) * self.rect.height()
+        )
+
     def paint(self, painter: QPainter):
-        # 设置裁剪区域，确保绘制不超出矩形
+        # Set a clip region so drawing never leaves the rectangle
         painter.save()
         painter.setClipRect(self.rect)
 
-        # 背景
+        # Background
         painter.fillRect(self.rect, VELOCITY_BKG_COLOR)
         if not self.velocity_data:
             painter.restore()
             return
 
-        now = time.time()
+        window_ticks = self._window_ticks()
+        window_start = self.current_tick - window_ticks
+        limit = WEAPON_ACCURACY_VELOCITY.get(self.weapon)
+
+        # ---- Velocity line (red above the cutoff, cyan below) ----
         coords = [
             (
-                self.rect.x()
-                + (t - (now - self.trail_duration))
-                / self.trail_duration
-                * self.rect.width(),
-                self.rect.y()
-                + self.rect.height()
-                - (s / self.max_velocity) * self.rect.height(),
-                keys,
+                self._x(t, window_start, window_ticks),
+                self._y(s),
+                s,
             )
-            for s, t, keys in self.velocity_data
+            for t, s, keys in self.velocity_data
         ]
-
-        # 绘制折线
         for i in range(1, len(coords)):
-            x1, y1, keys1 = coords[i - 1]
-            x2, y2, keys2 = coords[i]
-            pen = QPen(
-                VELOCITY_ATTACK_COLOR if "IN_ATTACK" in keys2 else VELOCITY_NORMAL_COLOR
-            )
+            x1, y1, s1 = coords[i - 1]
+            x2, y2, s2 = coords[i]
+            inaccurate = limit is not None and s2 > limit
+            pen = QPen(VELOCITY_ATTACK_COLOR if inaccurate else VELOCITY_NORMAL_COLOR)
             pen.setWidth(2)
             painter.setPen(pen)
             painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
 
-        # 当前速度文字
-        current_velocity = self.velocity_data[-1][0]
-        painter.setPen(Qt.white)
-        painter.setFont(QFont("Arial", 12, QFont.Bold))
-        painter.drawText(
-            self.rect.x() + 10, self.rect.y() + 20, f"Velocity: {current_velocity:.1f}"
-        )
-
-        # 武器精度参考线
-        if self.weapon in WEAPON_ACCURACY_VELOCITY:
-            limit = WEAPON_ACCURACY_VELOCITY[self.weapon]
-            y = (
-                self.rect.y()
-                + self.rect.height()
-                - (limit / self.max_velocity) * self.rect.height()
-            )
+        # ---- Weapon accuracy cutoff line (dashed) ----
+        if limit is not None:
+            y = self._y(limit)
 
             pen = QPen()
             pen.setStyle(Qt.DashLine)
@@ -330,10 +349,49 @@ class VelocityOverlay:
             painter.setPen(Qt.yellow)
             painter.setFont(QFont("Arial", 10, QFont.Bold))
             painter.drawText(
-                self.rect.x() + 10, int(y) - 5, f"{self.weapon} accuracy: {limit}"
+                self.rect.x() + 10, int(y) - 5, f"{self.weapon} accuracy: {limit:.1f}"
             )
 
-        # 恢复 painter 状态，取消裁剪
+        # ---- Shot markers ----
+        # accurate + hit: green filled circle / accurate + miss: white filled circle / inaccurate: red cross
+        for shot in self.shots:
+            tick = shot["tick"]
+            if tick < window_start or tick > self.current_tick:
+                continue
+
+            x = self._x(tick, window_start, window_ticks)
+            y = self._y(shot["speed"])
+
+            if not shot.get("accurate", True):
+                pen = QPen(VELOCITY_INACCURATE_COLOR)
+                pen.setWidth(2)
+                painter.setPen(pen)
+                painter.setBrush(Qt.NoBrush)
+                r = 5
+                painter.drawLine(QPointF(x - r, y - r), QPointF(x + r, y + r))
+                painter.drawLine(QPointF(x + r, y - r), QPointF(x - r, y + r))
+            else:
+                color = SHOT_HIT_COLOR if shot.get("hit") else SHOT_ACCURATE_COLOR
+                painter.setBrush(color)
+                painter.setPen(QPen(QColor(0, 0, 0, 180)))
+                painter.drawEllipse(QPointF(x, y), 4, 4)
+
+        # ---- Current speed / status text ----
+        current_velocity = self.velocity_data[-1][1]
+        if limit is not None:
+            accurate_now = current_velocity <= limit
+            status = "ACCURATE" if accurate_now else "MOVING"
+            color = SHOT_HIT_COLOR if accurate_now else VELOCITY_ATTACK_COLOR
+            label = f"{status}  {current_velocity:.1f} u/s"
+        else:
+            color = Qt.white
+            label = f"{current_velocity:.1f} u/s"
+
+        painter.setPen(color)
+        painter.setFont(QFont("Arial", 12, QFont.Bold))
+        painter.drawText(self.rect.x() + 10, self.rect.y() + 20, label)
+
+        # Restore painter state and remove clipping
         painter.restore()
 
 
@@ -365,7 +423,7 @@ class OverlayManager(QWidget):
 
     def mousePressEvent(self, event):
         pos = event.pos()
-        # 判断点击位置是否落在 Key 或 Velocity overlay 的矩形内
+        # Check whether the click lands inside the keys or velocity overlay rectangle
         if self.key_overlay.rect.contains(pos):
             self.dragging_overlay = self.key_overlay
             self.drag_offset = pos - self.key_overlay.rect.topLeft()
@@ -384,7 +442,7 @@ class OverlayManager(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        # 绘制顺序：速度 → 键盘 → 鼠标（鼠标在最上层）
+        # Draw order: velocity -> keys -> mouse (mouse on top)
         if velocity_show_flag.is_set():
             self.velocity_overlay.paint(painter)
         if key_show_flag.is_set():

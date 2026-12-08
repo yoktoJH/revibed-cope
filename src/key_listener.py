@@ -21,29 +21,29 @@ from .state import (
     mouse_offset_flag,
 )
 
-POLL_INTERVAL = 0.01  # 空闲轮询间隔，避免忙等占满一个 CPU 核心
+POLL_INTERVAL = 0.01  # Idle poll interval, avoids busy-waiting a full CPU core
 DEBOUNCE_INTERVAL = 0.2
 
 
 def _toggle(flag, key: str, name: str) -> None:
     if flag.is_set():
         flag.clear()
-        action = "隐藏"
+        action = "hide"
     else:
         flag.set()
-        action = "显示"
-    print(f"[键盘监听] 收到 {key}，{action}{name}")
+        action = "show"
+    print(f"[keys] {key} pressed, {action} {name}")
     time.sleep(DEBOUNCE_INTERVAL)
 
 
 def _set_speed(scale: float) -> None:
     tick_rate_scale[0] = scale
-    print(f"[键盘监听] 倍速切换为 {scale}x")
+    print(f"[keys] Playback speed set to {scale}x")
     time.sleep(DEBOUNCE_INTERVAL)
 
 
 def listen_keyboard():
-    """监听键盘，控制播放/暂停，显示/隐藏叠加层"""
+    """Listen for keys: play/pause and show/hide overlays."""
     mouse_show_flag.set()
     key_show_flag.set()
     velocity_show_flag.set()
@@ -51,18 +51,18 @@ def listen_keyboard():
     while True:
         if keyboard.is_pressed(PAUSE_KEY):
             if pause_flag.is_set():
-                print(f"[键盘监听] 收到 {PAUSE_KEY}，开始播放")
+                print(f"[keys] {PAUSE_KEY} pressed, resuming playback")
                 pause_flag.clear()
             else:
-                print(f"[键盘监听] 收到 {PAUSE_KEY}，暂停播放")
+                print(f"[keys] {PAUSE_KEY} pressed, pausing playback")
                 pause_flag.set()
             time.sleep(DEBOUNCE_INTERVAL)
         elif keyboard.is_pressed(MOUSE_TOGGLE_KEY):
-            _toggle(mouse_show_flag, MOUSE_TOGGLE_KEY, "鼠标叠加层")
+            _toggle(mouse_show_flag, MOUSE_TOGGLE_KEY, "mouse overlay")
         elif keyboard.is_pressed(KEY_TOGGLE_KEY):
-            _toggle(key_show_flag, KEY_TOGGLE_KEY, "键盘叠加层")
+            _toggle(key_show_flag, KEY_TOGGLE_KEY, "keys overlay")
         elif keyboard.is_pressed(VELOCITY_TOGGLE_KEY):
-            _toggle(velocity_show_flag, VELOCITY_TOGGLE_KEY, "速度叠加层")
+            _toggle(velocity_show_flag, VELOCITY_TOGGLE_KEY, "velocity overlay")
         elif keyboard.is_pressed(SLOWMO_KEY):
             _set_speed(0.5)
         elif keyboard.is_pressed(NORMALSPEED_KEY):
@@ -71,7 +71,7 @@ def listen_keyboard():
             _set_speed(2.0)
         elif keyboard.is_pressed(MOUSE_CENTER_KEY):
             mouse_offset_flag.set()
-            print(f"[键盘监听] 收到 {MOUSE_CENTER_KEY}，触发鼠标叠加层回中")
+            print(f"[keys] {MOUSE_CENTER_KEY} pressed, re-centering mouse overlay")
             time.sleep(DEBOUNCE_INTERVAL)
         else:
             time.sleep(POLL_INTERVAL)

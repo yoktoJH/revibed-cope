@@ -2,65 +2,71 @@ from PyQt5.QtCore import QRect
 from PyQt5.QtGui import QColor
 
 
-######################### 以下为路径配置 #########################
+######################### Path configuration #########################
 DEMO_PATH = r""
 CONSOLE_LOG_PATH = r"D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\console.log"
-CS2_EXE_PATH = r"D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\win64\\cs2.exe"
 
 
-######################### 以下为可调参数 #########################
+######################### Tunable parameters #########################
 
-SCREEN_WIDTH = 2560             #屏幕分辨率（填 None 则自动读取主屏分辨率）
+SCREEN_WIDTH = 2560             # Screen resolution (None = auto-detect primary screen)
 SCREEN_HEIGHT = 1440
 
-KEY_LAYOUT_SCALE = 1.0          # 键盘叠加层缩放
+KEY_LAYOUT_SCALE = 1.0          # Keys overlay scale
 
-MOUSE_YAW_SCALE = 1.0           # 鼠标y灵敏度缩放
-MOUSE_PITCH_SCALE = 1.0         # 鼠标x灵敏度缩放
-MOUSE_LAYOUT_SCALE = 0.5        # 鼠标叠加层缩放
+MOUSE_YAW_SCALE = 1.0           # Mouse yaw sensitivity scale
+MOUSE_PITCH_SCALE = 1.0         # Mouse pitch sensitivity scale
+MOUSE_LAYOUT_SCALE = 0.5        # Mouse overlay scale
 
-VELOCITY_LAYOUT_SCALE = 1.0     # 速度叠加层缩放
+VELOCITY_LAYOUT_SCALE = 1.0     # Velocity overlay scale
 
-MOUSE_TRAIL_DURATION = 0.5      # 鼠标轨迹保留时间
-VELOCITY_TRAIL_DURATION = 2.0   # 速度轨迹保留时间
+MOUSE_TRAIL_DURATION = 0.5      # How long the mouse trail stays visible
+VELOCITY_TRAIL_DURATION = 2.0   # How long the velocity trail stays visible
 
-KEY_HOLD_DURATION = 0.1         # 切换武器按键持续时间
+KEY_HOLD_DURATION = 0.1         # How long the weapon-switch key stays lit
 
-DELAY_TICK_THRESHOLD = 6        # 超过该延迟tick数则跳过等待
+DELAY_TICK_THRESHOLD = 6        # Skip ahead once the lag exceeds this many ticks
 
-VERBOSE = False                 # True 时逐 tick 打印调试信息（会明显拖慢播放）
+VERBOSE = False                 # True = print per-tick debug info (noticeably slows playback)
 
-######################### 以下为控制按键 #########################
+######################### Control keys #########################
 
-MOUSE_CENTER_KEY = 'F5'         # 鼠标叠加层回中
-MOUSE_TOGGLE_KEY = 'F6'         # 显示/隐藏 鼠标
-KEY_TOGGLE_KEY = 'F7'           # 显示/隐藏 键盘
-VELOCITY_TOGGLE_KEY = 'F8'      # 显示/隐藏 速度
-PAUSE_KEY = 'F9'                # 播放/暂停 按键
+MOUSE_CENTER_KEY = 'F5'         # Re-center the mouse overlay
+MOUSE_TOGGLE_KEY = 'F6'         # Show/hide mouse overlay
+KEY_TOGGLE_KEY = 'F7'           # Show/hide keys overlay
+VELOCITY_TOGGLE_KEY = 'F8'      # Show/hide velocity overlay
+PAUSE_KEY = 'F9'                # Play/pause key
 
-SLOWMO_KEY = '['                # 0.5x播放 按键
-NORMALSPEED_KEY = ']'           # 1.0x播放 按键
-FASTMO_KEY = '\\'               # 2.0x播放 按键
+SLOWMO_KEY = '['                # 0.5x playback key
+NORMALSPEED_KEY = ']'           # 1.0x playback key
+FASTMO_KEY = '\\'               # 2.0x playback key
 
-######################### 以下为组件颜色 #########################
+######################### Component colors #########################
 
-# QColor(R, G, B, A)  0-255, A可选，表示透明度，0完全透明，255不透明
-KEY_PRESSED_COLOR = QColor(0, 180, 0)           # 按键按下颜色
-KEY_RELEASED_COLOR = QColor(150, 150, 150)  # 按键未按下颜色
+# QColor(R, G, B, A)  0-255, A optional = alpha (0 fully transparent, 255 opaque)
+KEY_PRESSED_COLOR = QColor(0, 180, 0)           # Key pressed color
+KEY_RELEASED_COLOR = QColor(150, 150, 150)  # Key released color
 
-MOUSE_PRESSED_COLOR = QColor(0, 255, 0)     # 鼠标按下颜色
-MOUSE_RELEASED_COLOR = QColor(255, 0, 0)    # 鼠标未按下颜色
+MOUSE_PRESSED_COLOR = QColor(0, 255, 0)     # Mouse button pressed color
+MOUSE_RELEASED_COLOR = QColor(255, 0, 0)    # Mouse button released color
 
-VELOCITY_BKG_COLOR = QColor(0, 0, 0, 100)            # 速度叠加层背景颜色
-VELOCITY_ATTACK_COLOR = QColor(255, 0, 0)           # 速度轨迹颜色
-VELOCITY_NORMAL_COLOR = QColor(0, 200, 255)         # 速度轨迹颜色
-VELOCITY_ACCURACY_COLOR = QColor(255, 255, 0, 180)  # 精准移速线颜色
-VELOCITY_TEXT_COLOR = QColor(255, 255, 255, 200)    # 速度文字颜色
+VELOCITY_BKG_COLOR = QColor(0, 0, 0, 100)            # Velocity overlay background
+VELOCITY_ATTACK_COLOR = QColor(255, 0, 0)           # Velocity line color (above cutoff / inaccurate)
+VELOCITY_NORMAL_COLOR = QColor(0, 200, 255)         # Velocity line color (below cutoff)
+VELOCITY_ACCURACY_COLOR = QColor(255, 255, 0, 180)  # Accuracy cutoff line color
+
+# Shot markers (points on the velocity graph)
+SHOT_HIT_COLOR = QColor(0, 220, 90)                 # Accurate + hit: green filled circle
+SHOT_ACCURATE_COLOR = QColor(255, 255, 255)         # Accurate + miss: white filled circle
+VELOCITY_INACCURATE_COLOR = QColor(255, 60, 60)     # Inaccurate (fired while moving): red cross
+
+# Hit detection: match a fire event with a player_hurt within N ticks after it
+SHOT_HIT_WINDOW_TICKS = 2
 
 
-###################### 以下为按键和武器配置 #########################
+###################### Key and weapon configuration #########################
 
-# 按钮对应关系，只建议修改后面的按键映射
+# Button mapping; only the key on the right is worth changing
 BUTTON_MAP = {
     "IN_FORWARD": "W",
     "IN_BACK": "S",
@@ -85,7 +91,7 @@ UTILITY_WEAPON_MAP = {
         "Decoy Grenade": "4",
     }
 
-# 键位布局
+# Key layout
 KEYS = [
     ("1", 20, 10),
     ("2", 80, 10),
@@ -120,12 +126,12 @@ KEY_LAYOUT = {
     for item in KEYS
 }
 
-# tick 率
+# Tick rate
 TICKRATE = 64
 
-######################### 以下为固定数据 #########################
+######################### Fixed data #########################
 
-# 武器精准移速
+# Weapon accuracy cutoff speed (u/s)
 WEAPON_ACCURACY_VELOCITY = {
     "AK-47": 73.1,
     "AUG": 74.8,

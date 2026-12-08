@@ -1,66 +1,79 @@
 # CS2 Demo Visualizer 🖱️🎮
 
-一个基于 **PyQt5 和 demoparser2** 的可视化工具, 用于播放和分析 **CS2 demo 文件**, 提供玩家操作与状态的直观展示.  
-支持鼠标轨迹、速度曲线、按键状态等叠加显示, 让你更直观地复盘比赛操作. 
+A visualization tool built on **PyQt5 and demoparser2** for playing back and analyzing **CS2 demo files**, giving you a clear view of player input and state.
+It overlays the mouse trail, velocity curve and pressed keys, so you can review a match more intuitively.
 
-- **鼠标轨迹显示 (Mouse Overlay)**  
-    - 实时绘制玩家在 demo 中的鼠标移动轨迹  
-    - 支持缩放比例和位置偏移调节  
-    - 轨迹有动态残影效果  
+- **Mouse overlay**
+    - Draws the player's mouse movement path in real time during the demo
+    - Adjustable scale and position offset
+    - Motion-blur style trail effect
 
-- **速度叠加层 (Velocity Overlay)**  
-    - 左下角显示速度曲线  
-    - 支持区分是否开火（折线颜色不同）  
-    - 显示当前速度数值  
-    - 根据武器精度（不同武器的速度准确度限制）绘制参考横线  
+- **Velocity overlay**
+    - Shows the velocity curve in the lower-left corner
+    - The curve turns red above the weapon's accuracy speed, otherwise cyan
+    - Shows the current speed and an `ACCURATE` / `MOVING` status
+    - Draws a dashed reference line at the weapon accuracy cutoff (per-weapon speed limit)
+    - **Shot markers**: every bullet is plotted on the velocity curve
+        - White filled circle = accurate but missed
+        - Green filled circle = accurate and hit
+        - Red cross = fired while still moving (inaccurate)
 
-- **按键展示 (Key Overlay)**  
-    - 显示玩家当前按下的按键（WASD、空格、蹲下等）  
-    - 武器切换键（1/2/3/4、Z/X/C/V）会像真实操作一样短暂保持  
-    - 键位是按照最基本的键位来的
+- **Key overlay**
+    - Shows the keys the player is currently pressing (WASD, space, crouch, etc.)
+    - Weapon-switch keys (1/2/3/4, Z/X/C/V) stay lit briefly, like in-game
+    - Uses the standard/default key layout
+
+> 📖 Full English setup and graph-reading guide: **[USAGE.md](USAGE.md)**
+>
+> Shot markers require an extra parse of the `weapon_fire` / `player_hurt` events, so
+> parsing takes a little longer than before. The hit-detection window, colors, and
+> which weapons are shown can be adjusted in `src/config.py`.
 
 ---
 
-## 🚀 使用说明
+## 🚀 Usage
 
-下面提到的控制按键是默认按键, 可以在`config.py`里修改, 注意cfg里也要同步改
+The controls below are the defaults. You can change them in `config.py`; keep the
+cfg file in sync with any changes.
 
-### 1. 安装依赖
+### 1. Install dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. 准备 Demo
+### 2. Prepare a demo
 
-下载 CS2 的 demo 文件后, 用下面任意一种方式指定路径（优先级从高到低）：
+Download a CS2 demo, then set its path in any of the following ways (highest priority first):
 
-1. 命令行参数：`python main.py "D:\demos\your_demo.dem"`
-2. 环境变量：`set DEMO_PATH=D:\demos\your_demo.dem`
-3. 在 `src/config.py` 中修改：
+1. Command-line argument: `python main.py "D:\demos\your_demo.dem"`
+2. Environment variable: `set DEMO_PATH=D:\demos\your_demo.dem`
+3. Edit `src/config.py`:
 
    ```python
    DEMO_PATH = r"D:\demos\your_demo.dem"
    ```
 
-⚠️ 用 `r""` 原始字符串时直接写单反斜线即可（`r"C:\Users\xxx\demo\x.dem"`），不要写成 `r"C:\\Users\\..."`，否则路径里会保留两个连续分隔符。
+⚠️ With a raw string `r""`, use single backslashes directly
+(`r"C:\Users\xxx\demo\x.dem"`). Do not write `r"C:\\Users\\..."`, or the path will
+keep doubled separators.
 
-### 3. 配置 Console 日志
+### 3. Configure the console log
 
-1. 启动 CS2, 在启动项添加：
+1. Launch CS2 with this launch option:
 
    ```
    -condebug
    ```
 
-   这样游戏运行时会生成一个 `console.log` 文件.
+   This makes the game write a `console.log` file while running.
 
-2. 在 `src/config.py` 中配置路径, 例如：
+2. Set the path in `src/config.py`, for example:
 
    ```python
    CONSOLE_LOG_PATH = r"D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\console.log"
    ```
 
-3. 在你的 cfg 文件中添加以下内容（实现 `F9` 播放/暂停 demo）：
+3. Add the following to your cfg file (enables `F9` play/pause for the demo):
 
    ```config
    alias "demopause" "demo_pause;bind F9 demoresume"
@@ -68,76 +81,85 @@ pip install -r requirements.txt
    bind "F9" "demoresume"
    ```
 
-   打开 demo 后, 按 `F9` 即可暂停, 注意这里一定要通过`F9`, 否则无法同步播放
+   After opening the demo, press `F9` to pause. You must use `F9`, otherwise the
+   overlay cannot stay in sync.
 
-### 4. 运行程序
+### 4. Run the program
 
 ```bash
 python main.py
 ```
 
-等待解析完成后, 选择要观看的主视角（第一次解析可能需要几分钟）：
+Wait for parsing to finish, then choose which POV to watch (the first parse may take
+a few minutes):
 ![demo-select](README.assets/image.png)
 
-### 5. 跳转到指定时间点 ⭐
+### 5. Jump to a specific point in time ⭐
 
-此时控制台会提示 **等待跳转**.
-在游戏中点击进度条 / 下一回合 / 击杀跳转到你想看的位置.
+The console will now say it is **waiting for a seek**.
+In-game, click the progress bar / next round / a kill to jump to where you want to watch.
 
-* 如果控制台提示已跳转, 并且 **index 与 tick 相差不大**, 说明成功.
-* 如果 **tick 不为 0 但 index 为 0**, 说明出现 bug, 只需在附近再跳转一次即可.
+* If the console reports a seek and the **index is close to the tick**, it worked.
+* If the **tick is not 0 but the index is 0**, it hit a bug — just seek again nearby.
   ![jump](README.assets/image-1.png)
 
-### 6. 同步播放
+### 6. Sync playback
 
-保持游戏处于焦点状态, 按下 `F9`, 此时 **demo 与可视化叠加层会同时播放**.
+Keep the game focused and press `F9`; the **demo and the overlays now play together**.
 
-### 7. 再次跳转
+### 7. Seek again
 
-若需要跳转到其他时间点：
+To jump to another point in time:
 
-1. 先按下 `F9` 暂停播放
-2. 在游戏中完成跳转
-3. 等待提示后, 再次按下 `F9` 播放
+1. Press `F9` to pause
+2. Seek in-game
+3. Wait for the message, then press `F9` to resume
 
-### 8. 控制按键说明
+### 8. Controls
 
-简单说一下默认的控制按键:
-1. `F9`:用于控制本程序demo的播放暂停
-2. `F6`:控制鼠标叠加层的显示/隐藏
-3. `F7`:控制键盘叠加层的显示/隐藏
-4. `F8`:控制速度叠加层的显示/隐藏
+Default controls:
 
-上面的按键都可以自定义.
+1. `F9`: play/pause the demo
+2. `F6`: show/hide the mouse overlay
+3. `F7`: show/hide the keys overlay
+4. `F8`: show/hide the velocity overlay
 
----
-
-## ⚠️ 注意事项
-
-* **长时间播放的延迟**
-  我自己测试过 30 分钟的 demo, 累计时差几乎可以忽略.
-  如果你感觉延迟过大, 重复 **步骤 7** 即可重新对齐.
-
-* **偶尔出现的按键卡住**
-  目前未完全定位原因, 一般重启程序即可解决.
-
-* **鼠标轨迹抖动**
-  暂时没修, 后续可能会尝试通过时间间隔复位来优化.
+All of these can be customized.
 
 ---
 
-## ✍️自定义参数
+## ⚠️ Notes
 
-你可以在`config.py`里自定义参数, 里面有参数的注释. 常用几个：
+* **Long-playback drift**
+  I tested a 30-minute demo and the accumulated drift was almost negligible.
+  If you feel it has drifted too far, repeat **step 7** to re-sync.
 
-* `SCREEN_WIDTH` / `SCREEN_HEIGHT`：叠加层使用的分辨率, 填 `None` 会自动读取主屏分辨率（注意 Windows 缩放不是 100% 时, 自动值可能和游戏渲染分辨率不一致, 此时请手动填写）
-* `VERBOSE`：设为 `True` 会逐 tick 打印同步信息, 仅用于排查延迟问题, 正常观看时保持 `False`
-* `DELAY_TICK_THRESHOLD`：允许的延迟 tick 数, 超过后自动跳过对应 tick 追赶进度
+* **Occasional stuck keys**
+  The root cause is not fully identified yet; restarting the program usually fixes it.
+
+* **Mouse trail jitter**
+  Not fixed yet; may later be improved by resetting based on the time interval.
 
 ---
-## 🤝 贡献与使用
 
-你可以自由修改、二创、录视频使用本项目.
-如果能在视频里标注一下来源就更棒啦\~
+## ✍️ Custom parameters
 
-如果这个项目对你有帮助, 点个 ⭐Star 支持一下作者吧！
+You can customize parameters in `config.py`; it has comments for each one. Common ones:
+
+* `SCREEN_WIDTH` / `SCREEN_HEIGHT`: resolution used by the overlay. Set `None` to
+  auto-detect the primary screen (note: if Windows display scaling is not 100%, the
+  auto value may differ from the game's render resolution; set it manually in that case).
+* `VERBOSE`: set to `True` to print per-tick sync info; only for debugging drift.
+  Keep `False` for normal viewing.
+* `DELAY_TICK_THRESHOLD`: allowed tick lag; beyond it, the overlay skips ticks to catch up.
+* `SHOT_HIT_WINDOW_TICKS`: how many ticks after a shot a `player_hurt` still counts as a hit.
+* `SHOT_HIT_COLOR` / `SHOT_ACCURATE_COLOR` / `VELOCITY_INACCURATE_COLOR`: shot marker colors.
+
+---
+
+## 🤝 Contributing and use
+
+You are free to modify, remix, and use this project in videos.
+A credit/source mention in your video is appreciated~
+
+If this project helps you, consider giving it a ⭐ star.
