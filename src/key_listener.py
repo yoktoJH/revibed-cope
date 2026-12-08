@@ -3,21 +3,15 @@ import time
 import keyboard
 
 from .config import (
-    PAUSE_KEY,
     MOUSE_TOGGLE_KEY,
     KEY_TOGGLE_KEY,
     VELOCITY_TOGGLE_KEY,
-    SLOWMO_KEY,
-    NORMALSPEED_KEY,
-    FASTMO_KEY,
     MOUSE_CENTER_KEY,
 )
 from .state import (
-    pause_flag,
     mouse_show_flag,
     key_show_flag,
     velocity_show_flag,
-    tick_rate_scale,
     mouse_offset_flag,
 )
 
@@ -36,39 +30,23 @@ def _toggle(flag, key: str, name: str) -> None:
     time.sleep(DEBOUNCE_INTERVAL)
 
 
-def _set_speed(scale: float) -> None:
-    tick_rate_scale[0] = scale
-    print(f"[keys] Playback speed set to {scale}x")
-    time.sleep(DEBOUNCE_INTERVAL)
-
-
 def listen_keyboard():
-    """Listen for keys: play/pause and show/hide overlays."""
+    """Listen for keys that show/hide the overlays.
+
+    Demo playback itself is controlled from CS2 (Shift+F2 demo bar, space,
+    demo_gototick, demo_timescale, ...), so this only toggles the overlay.
+    """
     mouse_show_flag.set()
     key_show_flag.set()
     velocity_show_flag.set()
 
     while True:
-        if keyboard.is_pressed(PAUSE_KEY):
-            if pause_flag.is_set():
-                print(f"[keys] {PAUSE_KEY} pressed, resuming playback")
-                pause_flag.clear()
-            else:
-                print(f"[keys] {PAUSE_KEY} pressed, pausing playback")
-                pause_flag.set()
-            time.sleep(DEBOUNCE_INTERVAL)
-        elif keyboard.is_pressed(MOUSE_TOGGLE_KEY):
+        if keyboard.is_pressed(MOUSE_TOGGLE_KEY):
             _toggle(mouse_show_flag, MOUSE_TOGGLE_KEY, "mouse overlay")
         elif keyboard.is_pressed(KEY_TOGGLE_KEY):
             _toggle(key_show_flag, KEY_TOGGLE_KEY, "keys overlay")
         elif keyboard.is_pressed(VELOCITY_TOGGLE_KEY):
             _toggle(velocity_show_flag, VELOCITY_TOGGLE_KEY, "velocity overlay")
-        elif keyboard.is_pressed(SLOWMO_KEY):
-            _set_speed(0.5)
-        elif keyboard.is_pressed(NORMALSPEED_KEY):
-            _set_speed(1.0)
-        elif keyboard.is_pressed(FASTMO_KEY):
-            _set_speed(2.0)
         elif keyboard.is_pressed(MOUSE_CENTER_KEY):
             mouse_offset_flag.set()
             print(f"[keys] {MOUSE_CENTER_KEY} pressed, re-centering mouse overlay")

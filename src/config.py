@@ -4,7 +4,15 @@ from PyQt5.QtGui import QColor
 
 ######################### Path configuration #########################
 DEMO_PATH = r""
-CONSOLE_LOG_PATH = r"D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\console.log"
+
+# CS2's network console. Launch the game with `-insecure -netconport 2121`
+# (on Windows you may also need `-tools` with the Workshop Tools installed).
+# The tick is read from here, so the overlay follows CS2's normal replay controls.
+NETCON_HOST = "127.0.0.1"
+NETCON_PORT = 2121
+NETCON_TIMEOUT = 0.25            # Per-query socket timeout (seconds)
+NETCON_POLL_INTERVAL = 0.05      # How often the playback tick is polled (seconds)
+NETCON_RECONNECT_INTERVAL = 1.0  # Retry delay while waiting for CS2 (seconds)
 
 
 ######################### Tunable parameters #########################
@@ -25,9 +33,11 @@ VELOCITY_TRAIL_DURATION = 2.0   # How long the velocity trail stays visible
 
 KEY_HOLD_DURATION = 0.1         # How long the weapon-switch key stays lit
 
-DELAY_TICK_THRESHOLD = 6        # Skip ahead once the lag exceeds this many ticks
+# A tick jump larger than this (e.g. seeking, respawning) resets the trails
+# instead of drawing a long line across the gap.
+MAX_CATCHUP_TICKS = 256
 
-VERBOSE = False                 # True = print per-tick debug info (noticeably slows playback)
+VERBOSE = False                 # True = print per-poll debug info
 
 ######################### Control keys #########################
 
@@ -35,11 +45,6 @@ MOUSE_CENTER_KEY = 'F5'         # Re-center the mouse overlay
 MOUSE_TOGGLE_KEY = 'F6'         # Show/hide mouse overlay
 KEY_TOGGLE_KEY = 'F7'           # Show/hide keys overlay
 VELOCITY_TOGGLE_KEY = 'F8'      # Show/hide velocity overlay
-PAUSE_KEY = 'F9'                # Play/pause key
-
-SLOWMO_KEY = '['                # 0.5x playback key
-NORMALSPEED_KEY = ']'           # 1.0x playback key
-FASTMO_KEY = '\\'               # 2.0x playback key
 
 ######################### Component colors #########################
 

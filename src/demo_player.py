@@ -1,4 +1,5 @@
 import math
+import os
 import time
 
 import numpy as np
@@ -6,14 +7,12 @@ from demoparser2 import DemoParser
 
 from . import config
 from .config import (
-    TICKRATE,
-    DELAY_TICK_THRESHOLD,
     VERBOSE,
     WEAPON_ACCURACY_VELOCITY,
     SHOT_HIT_WINDOW_TICKS,
 )
 from .buttons import extract_buttons
-from .state import pause_flag, skip_to_tick, skip_to_tick_lock, tick_rate_scale
+from .netcon import NetconClient
 
 # Each usercmd button-state field covers 32 button bits (_1: 0-31, _2: 32-63, _3: 64-95)
 BUTTON_STATE_PROPS = (
@@ -222,46 +221,6 @@ def select_player(df):
     return df[df["steamid"] == steamid].reset_index(drop=True)
 
 
-def wait_for_initial_skip():
-    if skip_to_tick[0] is not None:
-        return
-    print("[Waiting for a seek tick; no seek command detected yet...]")
-    while skip_to_tick[0] is None:
-        time.sleep(0.2)
-
-
-def jump_to_tick(ticks, target_tick):
-    idx = ticks.searchsorted(target_tick, side="left")
-    if idx >= len(ticks):
-        idx = len(ticks) - 1
-
-    print(
-        f"[Seek] Jumped to tick: {target_tick}, "
-        f"index:{idx} (actual_tick={ticks[idx]}), waiting for F9 to start playback"
-    )
-    return idx
-
-
-def sync_tick_time(base_time, base_tick, tick):
-    now = time.time()
-    if base_time is None:
-        return now, 0.0
-    target_time = base_time + (tick - base_tick) / (TICKRATE * tick_rate_scale[0])
-
-    # ===== Single sleep (precise wait) =====
-    sleep_time = target_time - now
-    if sleep_time < 0:
-        if VERBOSE:
-            print(f"[DELAY] tick={tick} delay={-sleep_time * 1000:.2f}ms")
-    else:
-        if VERBOSE:
-            print(f"[SYNC] base_tick={base_tick} tick={tick} sleep={sleep_time * 1000:.2f}ms")
-        if sleep_time > 0 and not pause_flag.is_set():
-            time.sleep(sleep_time)
-
-    return base_time, -sleep_time
-
-
 def parse_pressed_keys(buttons_val):
     if buttons_val is None or (
         isinstance(buttons_val, float) and math.isnan(buttons_val)
@@ -270,58 +229,91 @@ def parse_pressed_keys(buttons_val):
     return extract_buttons(int(buttons_val))
 
 
-def update_overlays(overlays, data, idx):
-    keyOverlay, mouseOverlay, velocityOverlay = overlays
+def _render_tick(data, overlays, idx):
+    """Push one demo tick's state into the overlays."""
+    key_overlay, mouse_overlay, velocity_overlay = overlays
+    tick = int(data["tick"][idx])
     pressed_keys = parse_pressed_keys(data["buttons"][idx])
     weapon = data["active_weapon_name"][idx]
 
-    keyOverlay.updateKeys(pressed_keys, weapon)
-    mouseOverlay.update_trail(data["yaw"][idx], data["pitch"][idx], pressed_keys)
-    velocityOverlay.update_velocity(
-        data["velocity"][idx], pressed_keys, weapon, int(data["tick"][idx])
-    )
+    key_overlay.updateKeys(pressed_keys, weapon, tick)
+    mouse_overlay.update_trail(data["yaw"][idx], data["pitch"][idx], pressed_keys, tick)
+    velocity_overlay.update_velocity(data["velocity"][idx], pressed_keys, weapon, tick)
 
 
-def play_loop(df, start_idx, overlays, ticks):
-    # Only do array indexing per tick; avoid costly operations like df.iloc / row["x"]
-    data = {name: df[name].to_numpy() for name in PLAYBACK_COLUMNS}
-    total = len(df)
-    idx = start_idx
-    base_time = time.time()
-    base_tick = ticks[idx]
+def _reset_trails(overlays):
+    _, mouse_overlay, velocity_overlay = overlays
+    mouse_overlay.reset()
+    velocity_overlay.reset()
 
-    pause_flag.set()
 
-    while idx < total:
-        tick = ticks[idx]
-        if VERBOSE:
-            print(f"tick: {tick} (index: {idx})")
+def _index_for_tick(ticks, tick):
+    idx = int(ticks.searchsorted(tick, side="right") - 1)
+    if idx < 0:
+        return 0
+    if idx >= len(ticks):
+        return len(ticks) - 1
+    return idx
 
-        # Pause & seek handling
-        while pause_flag.is_set():
-            time.sleep(0.05)
 
-            with skip_to_tick_lock:
-                if skip_to_tick[0] is not None and skip_to_tick[0] != tick:
-                    base_tick = skip_to_tick[0]
-                    base_time = None
-                    print(f"base_tick updated to {base_tick} due to skip")
-                    idx = jump_to_tick(ticks, skip_to_tick[0])
-                    tick = ticks[idx]
-                    skip_to_tick[0] = None
+def follow_playback(netcon, data, ticks, overlays):
+    """Render the overlay at whatever tick CS2 is currently playing.
 
-        # Time sync
-        base_time, delay = sync_tick_time(base_time, base_tick, tick)
-        if delay >= DELAY_TICK_THRESHOLD / (TICKRATE * tick_rate_scale[0]):
-            # Lag exceeds the tick threshold, skip the corresponding ticks to catch up
-            idx += int(delay * TICKRATE * tick_rate_scale[0])
-            if idx >= total:
-                break
+    The tick is polled from CS2 over netcon, so pausing, seeking and changing
+    the playback speed with CS2's normal replay controls are followed for free.
+    """
+    last_tick = None
+    last_idx = None
+    demo_warned = False
 
-        # Parse inputs + update overlays
-        update_overlays(overlays, data, idx)
+    print("[Ready] Use CS2's normal demo controls; the overlay follows automatically.")
 
-        idx += 1
+    while True:
+        # Check once which demo is loaded so we can warn about a mismatch.
+        if last_tick is None:
+            info = netcon.get_info()
+            if info:
+                expected = os.path.basename(getattr(config, "DEMO_PATH", "") or "")
+                playing = os.path.basename(info.get("demo") or "")
+                if expected and playing and playing != expected and not demo_warned:
+                    print(
+                        f"[Warning] CS2 is playing '{playing}' but DEMO_PATH is "
+                        f"'{expected}'. Parsing a different demo shows wrong data."
+                    )
+                    demo_warned = True
+
+        tick = netcon.get_tick()
+        if tick is None:
+            time.sleep(config.NETCON_POLL_INTERVAL)
+            continue
+
+        # Ignore tiny backward jitter from the console; treat larger jumps as seeks.
+        if last_tick is not None and 0 <= (last_tick - tick) <= 2:
+            time.sleep(config.NETCON_POLL_INTERVAL)
+            continue
+
+        if VERBOSE and tick != last_tick:
+            print(f"tick: {tick}")
+
+        idx = _index_for_tick(ticks, tick)
+
+        if (
+            last_tick is None
+            or tick < last_tick
+            or (tick - last_tick) > config.MAX_CATCHUP_TICKS
+        ):
+            # First frame, seek, or respawn gap: start the trails fresh.
+            _reset_trails(overlays)
+            _render_tick(data, overlays, idx)
+        elif tick > last_tick and last_idx is not None:
+            # Catch up every tick in between so the graph stays continuous.
+            for i in range(last_idx + 1, idx + 1):
+                _render_tick(data, overlays, i)
+
+        last_tick = tick
+        last_idx = idx
+
+        time.sleep(config.NETCON_POLL_INTERVAL)
 
 
 def play_demo(overLay):
@@ -339,12 +331,18 @@ def play_demo(overLay):
     shots = build_shot_markers(parser, df, steamid)
     overLay.velocity_overlay.set_shots(shots)
 
-    ticks = df["tick"].values
+    # Array views for fast per-tick lookup.
+    data = {name: df[name].to_numpy() for name in PLAYBACK_COLUMNS}
+    ticks = df["tick"].to_numpy()
 
-    wait_for_initial_skip()
+    netcon = NetconClient(config.NETCON_HOST, config.NETCON_PORT, config.NETCON_TIMEOUT)
+    print(f"Connecting to CS2 netcon at {config.NETCON_HOST}:{config.NETCON_PORT} ...")
+    while not netcon.connect():
+        print(
+            "  ... waiting for CS2. Launch it with "
+            f"`-insecure -netconport {config.NETCON_PORT}` and open a demo."
+        )
+        time.sleep(config.NETCON_RECONNECT_INTERVAL)
+    print("[OK] Connected to CS2 netcon.")
 
-    with skip_to_tick_lock:
-        start_idx = jump_to_tick(ticks, skip_to_tick[0])
-        skip_to_tick[0] = None
-
-    play_loop(df, start_idx, overlays, ticks)
+    follow_playback(netcon, data, ticks, overlays)

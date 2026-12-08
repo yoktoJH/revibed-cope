@@ -1,5 +1,3 @@
-import time
-
 from PyQt5.QtCore import Qt, QTimer, QRect, QPointF
 from PyQt5.QtGui import QPainter, QPen, QFont, QColor
 from PyQt5.QtWidgets import QApplication, QWidget
@@ -42,6 +40,7 @@ class KeyOverlay:
         self.current_keys = set()
         self.current_weapon = ""
         self.key_timers = {}
+        self.current_tick = 0
 
         # Initial drag rectangle
         self.rect = QRect(
@@ -70,8 +69,11 @@ class KeyOverlay:
         else:
             return "4"
 
-    def updateKeys(self, pressed_keys: list, weapon: str):
-        now = time.time()
+    def updateKeys(self, pressed_keys: list, weapon: str, tick: int = 0):
+        # Tick-based so the state freezes while the demo is paused.
+        if tick:
+            self.current_tick = int(tick)
+        now = self.current_tick
         if is_nan(weapon):
             weapon = None
 
@@ -80,11 +82,11 @@ class KeyOverlay:
             if weapon:
                 key = self.weapon_to_key(weapon)
                 if key in {"1", "2", "3", "4", "Z", "X", "C", "V"}:
-                    self.key_timers[key] = now + KEY_HOLD_DURATION
+                    self.key_timers[key] = now + int(KEY_HOLD_DURATION * TICKRATE)
             self.current_weapon = weapon
 
         instant_keys = {BUTTON_MAP.get(k, k) for k in pressed_keys if k in BUTTON_MAP}
-        sustained_keys = {k for k, expire in self.key_timers.items() if expire > now}
+        sustained_keys = {k for k, expire in self.key_timers.items() if expire >= now}
         self.current_keys = instant_keys | sustained_keys
 
     def paint(self, painter: QPainter):
@@ -129,20 +131,30 @@ class MouseOverlay:
         self.offset_yaw = 0
         self.offset_pitch = 0
         self.mouse_trail = []
+        self.current_tick = 0
 
-    def update_trail(self, yaw, pitch, pressed_keys):
+    def _trail_ticks(self):
+        return max(1, int(self.trail_duration * TICKRATE))
+
+    def _prune(self):
+        cutoff = self.current_tick - self._trail_ticks()
+        self.mouse_trail = [p for p in self.mouse_trail if p[3] >= cutoff]
+
+    def reset(self):
+        self.mouse_trail.clear()
+
+    def update_trail(self, yaw, pitch, pressed_keys, tick: int = 0):
         if is_nan(yaw) or is_nan(pitch):
             return
+        if tick:
+            self.current_tick = int(tick)
         mouse_buttons = set()
         if "IN_ATTACK" in pressed_keys:
             mouse_buttons.add("M1")
         if "IN_ATTACK2" in pressed_keys:
             mouse_buttons.add("M2")
-        timestamp = time.time()
-        self.mouse_trail.append((yaw, pitch, mouse_buttons, timestamp))
-        self.mouse_trail = [
-            p for p in self.mouse_trail if timestamp - p[3] <= self.trail_duration
-        ]
+        self.mouse_trail.append((yaw, pitch, mouse_buttons, self.current_tick))
+        self._prune()
 
     def adjust_offset_if_wrap(self, yaw, pitch):
         """
@@ -176,12 +188,8 @@ class MouseOverlay:
         return flag
 
     def paint(self, painter: QPainter):
-        now = time.time()
-        coords = [
-            (yaw, pitch, keys)
-            for yaw, pitch, keys, t in self.mouse_trail
-            if now - t <= self.trail_duration
-        ]
+        self._prune()
+        coords = [(yaw, pitch, keys) for yaw, pitch, keys, _t in self.mouse_trail]
 
         for i in range(1, len(coords)):
             yaw1, pitch1, keys1 = coords[i - 1]
@@ -267,6 +275,10 @@ class VelocityOverlay:
     def set_shots(self, shots):
         """Set the shot points for the whole match. Called once by demo_player after parsing."""
         self.shots = sorted(shots, key=lambda s: s["tick"])
+
+    def reset(self):
+        """Drop the buffered curve, e.g. after a seek or respawn gap."""
+        self.velocity_data.clear()
 
     def update_velocity(self, v, pressed_keys=set(), weapon_name="", tick=0):
         if is_nan(v):
