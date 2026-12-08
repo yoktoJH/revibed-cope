@@ -12,9 +12,11 @@ of the official CS2 demo playback:
 - Pressed-keys overlay
 - Velocity graph with weapon accuracy cutoff and per-shot markers
 
-> It does **not** modify the game or read its memory. It only listens to CS2's
-> `console.log` to know where the demo is, then replays the parsed data in step
-> with playback.
+> It does **not** modify the game or read its memory. It polls CS2's network
+> console (`-netconport`) for the current demo tick, then replays the parsed
+> data at that tick. Because the tick comes from the game, the overlay follows
+> CS2's **normal replay controls** — pause, seek, speed, round/kill navigation —
+> with no manual sync.
 
 ---
 
@@ -43,61 +45,34 @@ pip install -r requirements.txt
 
 ---
 
-## 2. Enable the CS2 console log
+## 2. Enable CS2's network console
 
-The overlay needs to know when you seek in the demo. CS2 reports this in its
-console log.
+The overlay reads the current demo tick from CS2 over its network console, so
+CS2 has to expose one. Add these launch options in Steam:
 
-1. In Steam, open CS2's launch options and add:
+```
+-insecure -netconport 2121
+```
 
-   ```
-   -condebug
-   ```
+`-insecure` is required for the network console and keeps demo playback away
+from VAC-secured servers. On Windows you may additionally need `-tools` (with
+the CS2 Workshop Tools installed) for the port to open.
 
-2. Launch CS2 once so the log file exists, then find it. It is usually at:
-
-   ```
-   ...\Counter-Strike Global Offensive\game\csgo\console.log
-   ```
-
-3. Put that path in `src/config.py`:
-
-   ```python
-   CONSOLE_LOG_PATH = r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\csgo\console.log"
-   ```
-
-   Use a raw string (`r"..."`) with single backslashes.
+The port must match `NETCON_PORT` in `src/config.py` (default `2121`). No
+`console.log`, no `-condebug`, and no keybind/`autoexec` setup is needed.
 
 ---
 
-## 3. Add the playback keybind
+## 3. How synchronization works
 
-`main.py` writes `game_config.cfg` for you, but CS2 must actually load it. The
-generated bindings are:
+You control playback entirely with CS2's normal demo controls (the demo bar,
+`demo_togglepause`, `demo_gototick`, `demo_timescale`, round/kill navigation,
+or the `demoui` panel). The tool polls the current tick over netcon and draws
+the parsed data for that exact tick, so pausing, seeking and changing speed are
+always in sync automatically.
 
-```cfg
-alias "demopause"  "demo_pause; bind F9 demoresume"
-alias "demoresume" "demo_resume; bind F9 demopause"
-bind "F9" "demoresume"
-
-alias "slowmo"      "host_timescale 0.5"
-alias "normalspeed" "host_timescale 1.0"
-alias "fastmo"      "host_timescale 2.0"
-bind "[" "slowmo"
-bind "\" "fastmo"
-bind "]" "normalspeed"
-```
-
-Copy these into an `.cfg` that CS2 executes (for example your `autoexec.cfg`),
-or `exec` the generated `game_config.cfg` from the CS2 console:
-
-```
-exec game_config
-```
-
-> Important: use the `F9` key to pause/resume. The tool hooks that key to keep
-> the demo and the overlay in sync. Pausing with the mouse or another key will
-> desync them.
+> The tick reported by CS2 is the demo **file tick**, which is the same value
+> `demoparser2` produces, so there is no offset or drift.
 
 ---
 
@@ -132,33 +107,31 @@ Enter the number of the POV you want to review. It then prints
 
 ---
 
-## 5. Start playback and sync
+## 5. Start playback
 
-1. In CS2, open the same demo (`playdemo ...` or the Watch menu).
-2. Back in the tool's terminal, it waits for a seek:
-   `[Waiting for a seek tick; no seek command detected yet...]`.
-3. Seek anywhere in the demo (progress bar, next round, next kill). The tool
-   prints `[log] Detected seek to tick: N` and then waits for `F9`.
-4. Focus CS2 and press `F9` to start. The demo and the overlays now play
-   together.
+1. Launch CS2 with `-insecure -netconport 2121`.
+2. In CS2, open the same demo (`playdemo ...` or the Watch menu).
+3. The tool connects to netcon automatically. Once connected it prints
+   `[Ready] Use CS2's normal demo controls; the overlay follows automatically.`
+4. Play, pause, seek and change speed with CS2's normal controls — the overlay
+   follows the tick on its own. Seeking and respawns simply reset the trails.
 
-To seek again: press `F9` to pause, seek in CS2, wait for the jump message,
-then press `F9` to resume.
+If the tool starts before CS2, it waits and retries until the port is available.
 
 ---
 
 ## 6. Controls
 
+Demo playback is controlled from CS2 (demo bar / `Shift+F2`, space,
+`demo_togglepause`, `demo_gototick`, `demo_timescale`, ...). The tool only owns
+these overlay keys:
+
 | Key | Action |
 | --- | --- |
-| `F9`  | Play / pause (and sync) |
 | `F6`  | Show / hide the mouse overlay |
 | `F7`  | Show / hide the keys overlay |
 | `F8`  | Show / hide the velocity graph |
 | `F5`  | Re-center the mouse overlay |
-| `[`   | 0.5x demo speed |
-| `]`   | 1.0x demo speed |
-| `\`   | 2.0x demo speed |
 
 You can drag the keys panel and the velocity graph with the mouse. All keys and
 colors are configurable in `src/config.py`.
@@ -243,7 +216,10 @@ WEAPON_ACCURACY_VELOCITY = {
 | Setting | Purpose |
 | --- | --- |
 | `DEMO_PATH` | Default demo path |
-| `CONSOLE_LOG_PATH` | Path to CS2's `console.log` |
+| `NETCON_HOST` / `NETCON_PORT` | CS2 network console address (must match `-netconport`) |
+| `NETCON_TIMEOUT` | Per-query socket timeout (seconds) |
+| `NETCON_POLL_INTERVAL` | How often the tick is polled (seconds) |
+| `NETCON_RECONNECT_INTERVAL` | Retry delay while waiting for CS2 |
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | Overlay resolution; `None` = auto |
 | `VELOCITY_LAYOUT_SCALE` | Velocity graph size |
 | `VELOCITY_TRAIL_DURATION` | Graph time window in seconds (default 2 s) |
@@ -253,8 +229,8 @@ WEAPON_ACCURACY_VELOCITY = {
 | `VELOCITY_INACCURATE_COLOR` | Inaccurate (moving) marker color |
 | `SHOT_HIT_WINDOW_TICKS` | Tick window used to match a shot to a hit |
 | `TICKRATE` | Demo tick rate (CS2 demos are 64) |
-| `VERBOSE` | Print per-tick debug info (slow; leave `False`) |
-| `DELAY_TICK_THRESHOLD` | Max tick lag before the overlay skips ahead |
+| `MAX_CATCHUP_TICKS` | Tick jump above which trails reset (seek/respawn) |
+| `VERBOSE` | Print per-poll debug info (leave `False`) |
 
 ---
 
@@ -265,8 +241,13 @@ WEAPON_ACCURACY_VELOCITY = {
   This affects demos from newer CS2 builds even when only `tick` is requested.
 - **Overlay is invisible** — make sure CS2 is in Windowed or Fullscreen
   Windowed, not exclusive fullscreen.
-- **Graph is out of sync** — pause with `F9`, seek in CS2, wait for the jump
-  message, then press `F9` again.
+- **Stuck on "waiting for CS2" / nothing follows** — the network console is not
+  reachable. Confirm CS2 was started with `-insecure -netconport 2121`, that the
+  port matches `NETCON_PORT`, and (on Windows) try adding `-tools`. Another
+  program may be using the port.
+- **Overlay shows the wrong player/data** — the demo being parsed
+  (`DEMO_PATH`) differs from the one playing in CS2. Point the tool at the same
+  file; a mismatch is also warned about in the terminal.
 - **No shot markers** — check the terminal. If it says there are no
   `weapon_fire` events, the demo may be too old, or the selected player did not
   shoot. If the weapon is not in `WEAPON_ACCURACY_VELOCITY`, its shots are

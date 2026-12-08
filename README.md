@@ -23,7 +23,12 @@ It overlays the mouse trail, velocity curve and pressed keys, so you can review 
     - Weapon-switch keys (1/2/3/4, Z/X/C/V) stay lit briefly, like in-game
     - Uses the standard/default key layout
 
-> 📖 Full English setup and graph-reading guide: **[USAGE.md](USAGE.md)**
+- **Follows CS2's normal replay controls**
+    - The current demo tick is polled from CS2's network console (`-netconport`)
+    - Pause, seek, speed and round/kill navigation all stay in sync automatically —
+      no `console.log` tailing, no `F9` seek dance, no drift
+
+> 📖 Full setup and graph-reading guide: **[USAGE.md](USAGE.md)**
 >
 > Shot markers require an extra parse of the `weapon_fire` / `player_hurt` events, so
 > parsing takes a little longer than before. The hit-detection window, colors, and
@@ -32,9 +37,6 @@ It overlays the mouse trail, velocity curve and pressed keys, so you can review 
 ---
 
 ## 🚀 Usage
-
-The controls below are the defaults. You can change them in `config.py`; keep the
-cfg file in sync with any changes.
 
 ### 1. Install dependencies
 ```bash
@@ -60,32 +62,20 @@ Download a CS2 demo, then set its path in any of the following ways (highest pri
 (`r"C:\Users\xxx\demo\x.dem"`). Do not write `r"C:\\Users\\..."`, or the path will
 keep doubled separators.
 
-### 3. Configure the console log
+### 3. Enable CS2's network console
 
-1. Launch CS2 with this launch option:
+Launch CS2 with these launch options (Steam → CS2 → Properties → Launch Options):
 
-   ```
-   -condebug
-   ```
+```
+-insecure -netconport 2121
+```
 
-   This makes the game write a `console.log` file while running.
+`-insecure` is required for the network console and keeps demo playback away from
+VAC-secured servers. On Windows you may also need `-tools` (with the CS2 Workshop
+Tools installed) for the port to open. The port must match `NETCON_PORT` in
+`src/config.py`.
 
-2. Set the path in `src/config.py`, for example:
-
-   ```python
-   CONSOLE_LOG_PATH = r"D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\console.log"
-   ```
-
-3. Add the following to your cfg file (enables `F9` play/pause for the demo):
-
-   ```config
-   alias "demopause" "demo_pause;bind F9 demoresume"
-   alias "demoresume" "demo_resume;bind F9 demopause"
-   bind "F9" "demoresume"
-   ```
-
-   After opening the demo, press `F9` to pause. You must use `F9`, otherwise the
-   overlay cannot stay in sync.
+No `-condebug`, `console.log` path, or keybind/`autoexec` setup is required.
 
 ### 4. Run the program
 
@@ -97,64 +87,62 @@ Wait for parsing to finish, then choose which POV to watch (the first parse may 
 a few minutes):
 ![demo-select](README.assets/image.png)
 
-### 5. Jump to a specific point in time ⭐
+### 5. Play
 
-The console will now say it is **waiting for a seek**.
-In-game, click the progress bar / next round / a kill to jump to where you want to watch.
+Open the same demo in CS2 (`playdemo ...` or the Watch menu). The tool connects to
+netcon by itself and prints:
 
-* If the console reports a seek and the **index is close to the tick**, it worked.
-* If the **tick is not 0 but the index is 0**, it hit a bug — just seek again nearby.
-  ![jump](README.assets/image-1.png)
+```
+[Ready] Use CS2's normal demo controls; the overlay follows automatically.
+```
 
-### 6. Sync playback
+Now play, pause, seek, loop and change speed with CS2's **normal replay controls**
+(demo bar / `Shift+F2`, `demo_gototick`, `demo_timescale`, round/kill navigation).
+The overlay always renders the tick the game is actually on; seeking or respawning
+just resets the trails and the graph rebuilds.
 
-Keep the game focused and press `F9`; the **demo and the overlays now play together**.
+### 6. Controls
 
-### 7. Seek again
+Demo playback is controlled from CS2. The tool only owns these overlay keys
+(defaults, configurable in `src/config.py`):
 
-To jump to another point in time:
+| Key | Action |
+| --- | --- |
+| `F6` | Show / hide the mouse overlay |
+| `F7` | Show / hide the keys overlay |
+| `F8` | Show / hide the velocity overlay |
+| `F5` | Re-center the mouse overlay |
 
-1. Press `F9` to pause
-2. Seek in-game
-3. Wait for the message, then press `F9` to resume
-
-### 8. Controls
-
-Default controls:
-
-1. `F9`: play/pause the demo
-2. `F6`: show/hide the mouse overlay
-3. `F7`: show/hide the keys overlay
-4. `F8`: show/hide the velocity overlay
-
-All of these can be customized.
+You can drag the keys panel and the velocity graph with the mouse.
 
 ---
 
 ## ⚠️ Notes
 
-* **Long-playback drift**
-  I tested a 30-minute demo and the accumulated drift was almost negligible.
-  If you feel it has drifted too far, repeat **step 7** to re-sync.
-
-* **Occasional stuck keys**
-  The root cause is not fully identified yet; restarting the program usually fixes it.
-
-* **Mouse trail jitter**
-  Not fixed yet; may later be improved by resetting based on the time interval.
+* **Parsing is offline** — the `.dem` file is parsed locally; the tool never reads
+  game memory or injects into CS2. It only queries the network console for the tick.
+* **Demo mismatch** — if `DEMO_PATH` points at a different demo than the one playing
+  in CS2, the tick will map to the wrong data. The terminal warns when it can detect
+  the mismatch.
+* **Occasional stuck keys** — a known upstream issue; restarting the tool usually
+  fixes it.
+* **Mouse trail jitter** — not fully fixed yet.
 
 ---
 
 ## ✍️ Custom parameters
 
-You can customize parameters in `config.py`; it has comments for each one. Common ones:
+You can customize parameters in `src/config.py`; it has comments for each one. Common ones:
 
+* `NETCON_HOST` / `NETCON_PORT`: the network console address; `NETCON_PORT` must match
+  the `-netconport` launch option.
+* `NETCON_POLL_INTERVAL`: how often the tick is polled (lower = smoother, more console
+  traffic).
 * `SCREEN_WIDTH` / `SCREEN_HEIGHT`: resolution used by the overlay. Set `None` to
   auto-detect the primary screen (note: if Windows display scaling is not 100%, the
   auto value may differ from the game's render resolution; set it manually in that case).
-* `VERBOSE`: set to `True` to print per-tick sync info; only for debugging drift.
-  Keep `False` for normal viewing.
-* `DELAY_TICK_THRESHOLD`: allowed tick lag; beyond it, the overlay skips ticks to catch up.
+* `MAX_CATCHUP_TICKS`: how large a tick jump counts as a seek/respawn (resets trails).
+* `VERBOSE`: set to `True` to print per-poll tick info; keep `False` for normal viewing.
 * `SHOT_HIT_WINDOW_TICKS`: how many ticks after a shot a `player_hurt` still counts as a hit.
 * `SHOT_HIT_COLOR` / `SHOT_ACCURATE_COLOR` / `VELOCITY_INACCURATE_COLOR`: shot marker colors.
 
