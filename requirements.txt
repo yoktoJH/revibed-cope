@@ -1,5 +1,5 @@
 PyQt5==5.15.11
-demoparser2==0.42.1
+demoparser2==0.42.2
 numpy==2.3.2
 pandas==2.3.1
 keyboard==0.13.5

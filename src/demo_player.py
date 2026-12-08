@@ -63,19 +63,25 @@ def load_demo_dataframe():
     parser = DemoParser(demo_path)
     print(f"Parsing demo: {demo_path} (this may take a while)...")
 
-    df = parser.parse_ticks(
-        [
-            "tick",
-            "steamid",
-            "name",
-            "buttons",
-            "yaw",
-            "pitch",
-            "velocity",
-            "active_weapon_name",
-            *BUTTON_STATE_PROPS,
-        ]
-    )
+    props = [
+        "tick",
+        "steamid",
+        "name",
+        "buttons",
+        "yaw",
+        "pitch",
+        "velocity",
+        "active_weapon_name",
+        *BUTTON_STATE_PROPS,
+    ]
+    try:
+        df = parser.parse_ticks(props)
+    except DemoParser.Exception as exc:
+        raise RuntimeError(
+            f"Failed to parse the demo ({exc}). This usually means the demo was "
+            "recorded by a newer CS2 build than demoparser2 supports. Upgrade "
+            "with `pip install -U \"demoparser2>=0.42.2\"` and try again."
+        ) from exc
     df = ensure_buttons_column(df)
 
     print(f"Playing demo: {demo_path}")
