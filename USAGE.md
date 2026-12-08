@@ -35,8 +35,9 @@ Install the Python dependencies:
 pip install -r requirements.txt
 ```
 
-`requirements.txt` lists only the packages the tool actually imports:
-`PyQt5`, `demoparser2`, `numpy`, `pandas` and `keyboard`.
+`requirements.txt` lists the packages the tool imports: `PyQt5`, `demoparser2`,
+`numpy`, `pandas` and `keyboard` (the overlay/hotkey dependencies). The offline
+exporter (`export_stats.py`) only needs `demoparser2`, `numpy` and `pandas`.
 
 > **demoparser2 0.42.2+ is required.** Demos recorded by recent CS2 builds
 > (e.g. patch 14201 / `csgo_v2000950`) cannot be parsed by 0.42.1 or older; the
@@ -194,16 +195,18 @@ whether a shot left before or after the player crossed the cutoff line.
 - Speed and weapon are sampled from the player's state on the shot's tick.
 - A shot is **accurate** when `speed <= WEAPON_ACCURACY_VELOCITY[weapon]`.
 
-Only weapons present in `WEAPON_ACCURACY_VELOCITY` (in `src/config.py`) get
-markers. Grenades, the knife and guns missing from that table are skipped, since
-there is no threshold to compare against.
+Only weapons present in `WEAPON_ACCURACY_VELOCITY` get markers. Grenades, the
+knife and guns missing from that table are skipped, since there is no threshold
+to compare against. The table lives in `src/definitions.py`; `src/config.py`
+re-exports it for the overlay.
 
 ### Adding a weapon
 
-Add an entry to `WEAPON_ACCURACY_VELOCITY` using the exact
-`active_weapon_name` string, for example:
+Add an entry to `WEAPON_ACCURACY_VELOCITY` in `src/definitions.py` using the
+exact `active_weapon_name` string, for example:
 
 ```python
+# src/definitions.py
 WEAPON_ACCURACY_VELOCITY = {
     ...
     "MAG-7": 76.5,
@@ -222,16 +225,21 @@ WEAPON_ACCURACY_VELOCITY = {
 | `NETCON_POLL_INTERVAL` | How often the tick is polled (seconds) |
 | `NETCON_RECONNECT_INTERVAL` | Retry delay while waiting for CS2 |
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | Overlay resolution; `None` = auto |
-| `VELOCITY_LAYOUT_SCALE` | Velocity graph size |
-| `VELOCITY_TRAIL_DURATION` | Graph time window in seconds (default 2 s) |
-| `VELOCITY_ACCURACY_COLOR` | Cutoff line color |
-| `SHOT_HIT_COLOR` | Accurate + hit marker color |
-| `SHOT_ACCURATE_COLOR` | Accurate + miss marker color |
-| `VELOCITY_INACCURATE_COLOR` | Inaccurate (moving) marker color |
-| `SHOT_HIT_WINDOW_TICKS` | Tick window used to match a shot to a hit |
-| `TICKRATE` | Demo tick rate (CS2 demos are 64) |
+| `KEY_LAYOUT_SCALE`, `MOUSE_LAYOUT_SCALE`, `VELOCITY_LAYOUT_SCALE` | Overlay scales |
+| `MOUSE_YAW_SCALE`, `MOUSE_PITCH_SCALE` | Mouse-trail sensitivity |
+| `MOUSE_TRAIL_DURATION`, `VELOCITY_TRAIL_DURATION` | Trail / graph time window (seconds) |
+| `KEY_HOLD_DURATION` | How long a weapon-switch key stays lit |
+| `MOUSE_CENTER_KEY`, `MOUSE_TOGGLE_KEY`, `KEY_TOGGLE_KEY`, `VELOCITY_TOGGLE_KEY` | Overlay hotkeys |
+| `SHOT_HIT_WINDOW_TICKS` | Overlay tick window used to match a shot to a hit |
 | `MAX_CATCHUP_TICKS` | Tick jump above which trails reset (seek/respawn) |
 | `VERBOSE` | Print per-poll debug info (leave `False`) |
+| `VELOCITY_ACCURACY_COLOR` | Cutoff line color |
+| `SHOT_HIT_COLOR`, `SHOT_ACCURATE_COLOR`, `VELOCITY_INACCURATE_COLOR` | Shot marker colors (hit / accurate-miss / inaccurate-miss) |
+| `KEY_PRESSED_COLOR`, `KEY_RELEASED_COLOR`, `MOUSE_PRESSED_COLOR`, `MOUSE_RELEASED_COLOR`, `VELOCITY_BKG_COLOR`, `VELOCITY_ATTACK_COLOR`, `VELOCITY_NORMAL_COLOR` | Other overlay colors |
+
+`TICKRATE` and `WEAPON_ACCURACY_VELOCITY` are defined in `src/definitions.py` and
+re-exported by `src/config.py`; edit `src/definitions.py` to change them. The
+offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
 
 ---
 
@@ -254,7 +262,8 @@ WEAPON_ACCURACY_VELOCITY = {
   shoot. If the weapon is not in `WEAPON_ACCURACY_VELOCITY`, its shots are
   skipped.
 - **A hit is marked as a miss (or vice versa)** — increase
-  `SHOT_HIT_WINDOW_TICKS` slightly (e.g. to `3`) for high-ping demos.
+  `SHOT_HIT_WINDOW_TICKS` (overlay, in `src/config.py`) or `HIT_WINDOW_TICKS`
+  (exporter, in `src/definitions.py`) slightly, e.g. to `3`, for high-ping demos.
 - **Slow startup** — the demo is parsed twice: once for per-tick state and once
   for the shot/hit events. This is normal.
 - **Keys stick** — known upstream issue; restart the tool.
@@ -266,16 +275,19 @@ WEAPON_ACCURACY_VELOCITY = {
 
 ## 11. Notes on this fork
 
-This fork adds the shot-marker layer to the upstream velocity overlay:
+This fork is based on
+[Gtupxx/CS2DemoVisualize](https://github.com/Gtupxx/CS2DemoVisualize) and adds:
 
-- Per-shot points plotted on the speed graph
-- Accurate / inaccurate classification against the weapon cutoff
-- Hit / miss classification via `player_hurt`
+- Per-shot points on the velocity graph, with accurate / inaccurate and hit /
+  miss classification (green circle/cross = hit, white circle = accurate miss,
+  red cross = inaccurate miss)
 - `ACCURATE` / `MOVING` status text and accuracy-based line coloring
+- Netcon-based sync: the overlay follows CS2's normal replay controls by polling
+  the demo tick, replacing the old `console.log` + `F9` handshake
+- An offline stats exporter (`export_stats.py`, `src/stats.py`)
 
-Everything else (mouse trail, keys overlay, playback sync) comes from
-[Gtupxx/CS2DemoVisualize](https://github.com/Gtupxx/CS2DemoVisualize).
-See [README.md](README.md) for the project overview.
+The mouse trail, keys overlay and velocity graph themselves come from the
+upstream project. See [README.md](README.md) for the project overview.
 
 ---
 
@@ -322,6 +334,7 @@ CLI options:
 - `--out FILE` — write to a file instead of stdout.
 - `--shots-out FILE` — also write a per-shot/burst CSV (tick, weapon, speed,
   cutoff, class, hit, burst id/length/class).
+- `--indent N` — JSON indentation (default `2`).
 
 Definitions live in `src/definitions.py` (Qt-free) and the analysis in
 `src/stats.py`.

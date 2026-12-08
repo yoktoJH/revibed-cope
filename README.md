@@ -30,16 +30,18 @@ It overlays the mouse trail, velocity curve and pressed keys, so you can review 
       no `console.log` tailing, no `F9` seek dance, no drift
 
 - **Offline stats export**
-    - Parse a demo with no overlay and no Qt installed, then export moving/shooting
-      stats per player (JSON/CSV)
+    - Parse a demo with no overlay and export moving/shooting stats per player
+      (JSON/CSV); the exporter itself does not import Qt (only demoparser2,
+      numpy, pandas)
     - Standing/moving/accurate/running split, hit rates, burst types and
       first-bullet strategies, using the pirateswap.com `/data-jeff` definitions
 
 > 📖 Full setup and graph-reading guide: **[USAGE.md](USAGE.md)**
 >
 > Shot markers require an extra parse of the `weapon_fire` / `player_hurt` events, so
-> parsing takes a little longer than before. The hit-detection window, colors, and
-> which weapons are shown can be adjusted in `src/config.py`.
+> parsing takes a little longer than before. Colors and the hit-detection window are
+> in `src/config.py`; the weapons that get markers are set by
+> `WEAPON_ACCURACY_VELOCITY` in `src/definitions.py`.
 
 ---
 
@@ -177,8 +179,10 @@ You can customize parameters in `src/config.py`; it has comments for each one. C
   auto value may differ from the game's render resolution; set it manually in that case).
 * `MAX_CATCHUP_TICKS`: how large a tick jump counts as a seek/respawn (resets trails).
 * `VERBOSE`: set to `True` to print per-poll tick info; keep `False` for normal viewing.
-* `SHOT_HIT_WINDOW_TICKS`: how many ticks after a shot a `player_hurt` still counts as a hit.
+* `SHOT_HIT_WINDOW_TICKS`: how many ticks after a shot a `player_hurt` still counts as a hit (overlay).
 * `SHOT_HIT_COLOR` / `SHOT_ACCURATE_COLOR` / `VELOCITY_INACCURATE_COLOR`: shot marker colors.
+* `WEAPON_ACCURACY_VELOCITY` and `TICKRATE` live in `src/definitions.py` (shared with the
+  exporter); `src/config.py` re-exports them.
 
 ---
 
