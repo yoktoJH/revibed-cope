@@ -41,6 +41,9 @@ cfg file in sync with any changes.
 pip install -r requirements.txt
 ```
 
+> `demoparser2` **0.42.2 or newer** is required to read demos recorded by recent
+> CS2 builds. Older versions fail with `EntityNotFound` while parsing.
+
 ### 2. Prepare a demo
 
 Download a CS2 demo, then set its path in any of the following ways (highest priority first):

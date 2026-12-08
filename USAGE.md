@@ -36,6 +36,11 @@ pip install -r requirements.txt
 `requirements.txt` lists only the packages the tool actually imports:
 `PyQt5`, `demoparser2`, `numpy`, `pandas` and `keyboard`.
 
+> **demoparser2 0.42.2+ is required.** Demos recorded by recent CS2 builds
+> (e.g. patch 14201 / `csgo_v2000950`) cannot be parsed by 0.42.1 or older; the
+> parse fails with `DemoParser.Exception: EntityNotFound` on the very first
+> `parse_ticks` call.
+
 ---
 
 ## 2. Enable the CS2 console log
@@ -255,6 +260,9 @@ WEAPON_ACCURACY_VELOCITY = {
 
 ## 10. Troubleshooting
 
+- **`DemoParser.Exception: EntityNotFound` while parsing** — your `demoparser2`
+  is too old for this demo. Upgrade with `pip install -U "demoparser2>=0.42.2"`.
+  This affects demos from newer CS2 builds even when only `tick` is requested.
 - **Overlay is invisible** — make sure CS2 is in Windowed or Fullscreen
   Windowed, not exclusive fullscreen.
 - **Graph is out of sync** — pause with `F9`, seek in CS2, wait for the jump
