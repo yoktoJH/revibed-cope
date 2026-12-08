@@ -276,3 +276,52 @@ This fork adds the shot-marker layer to the upstream velocity overlay:
 Everything else (mouse trail, keys overlay, playback sync) comes from
 [Gtupxx/CS2DemoVisualize](https://github.com/Gtupxx/CS2DemoVisualize).
 See [README.md](README.md) for the project overview.
+
+---
+
+## 12. Exporting stats without the overlay
+
+`export_stats.py` parses a demo offline and exports movement/shooting stats.
+It does not import PyQt and does not need CS2 running.
+
+```bash
+# all players, JSON to stdout
+python export_stats.py "D:\demos\match.dem"
+
+# one player, CSV file
+python export_stats.py "D:\demos\match.dem" --player s1mple --format csv --out s1mple.csv
+
+# every weapon with a cutoff + per-shot detail
+python export_stats.py "D:\demos\match.dem" --weapons all --shots-out shots.csv
+```
+
+The definitions follow <https://pirateswap.com/data-jeff>:
+
+| Concept | Rule |
+| --- | --- |
+| Speed | Horizontal speed from the position change between ticks (64 tick). |
+| Standing still | Speed <= `STANDING_SPEED` (5 u/s) on the shot tick. |
+| Accurate | Speed <= 34% of weapon top speed (the cutoff line), or crouched. |
+| Running / inaccurate | Above the cutoff and not crouched. |
+| Hit | The player deals damage within `HIT_WINDOW_TICKS` ticks of the shot. |
+| Burst | Shots while the fire key stays held; tap = 1, burst = 2-4, spray = 5+. |
+| First bullet | First shot of each burst; labelled hold / counter-strafe / jiggle / run-and-gun. |
+| Time standing still | Consecutive time at <= 5 u/s immediately before the shot (0 ms = only the shot tick). |
+
+Per-player output includes: shot and hit counts/rates, standing / accurate-moving
+/ running split, running ("lucky") hit rate, first-bullet class and strategy
+splits, held-still-0.5 s share, standing-time median/p25/p75, tap/burst/spray
+counts and hit rates, and kills by burst type.
+
+CLI options:
+
+- `--player` — SteamID or name substring, repeatable (default: all players).
+- `--weapons accuracy|all` — `accuracy` is the article's rifle + Deagle set
+  (`ACCURACY_WEAPONS`); `all` uses every weapon in `WEAPON_ACCURACY_VELOCITY`.
+- `--format json|csv` — output format (default `json`).
+- `--out FILE` — write to a file instead of stdout.
+- `--shots-out FILE` — also write a per-shot/burst CSV (tick, weapon, speed,
+  cutoff, class, hit, burst id/length/class).
+
+Definitions live in `src/definitions.py` (Qt-free) and the analysis in
+`src/stats.py`.

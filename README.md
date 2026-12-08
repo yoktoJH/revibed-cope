@@ -29,6 +29,12 @@ It overlays the mouse trail, velocity curve and pressed keys, so you can review 
     - Pause, seek, speed and round/kill navigation all stay in sync automatically —
       no `console.log` tailing, no `F9` seek dance, no drift
 
+- **Offline stats export**
+    - Parse a demo with no overlay and no Qt installed, then export moving/shooting
+      stats per player (JSON/CSV)
+    - Standing/moving/accurate/running split, hit rates, burst types and
+      first-bullet strategies, using the pirateswap.com `/data-jeff` definitions
+
 > 📖 Full setup and graph-reading guide: **[USAGE.md](USAGE.md)**
 >
 > Shot markers require an extra parse of the `weapon_fire` / `player_hurt` events, so
@@ -115,6 +121,33 @@ Demo playback is controlled from CS2. The tool only owns these overlay keys
 | `F5` | Re-center the mouse overlay |
 
 You can drag the keys panel and the velocity graph with the mouse.
+
+---
+
+## 📊 Offline stats export (no overlay)
+
+Analyze a demo without launching the overlay or needing Qt:
+
+```bash
+python export_stats.py "D:\demos\match.dem"
+python export_stats.py "D:\demos\match.dem" --player s1mple --format csv --out s1mple.csv
+python export_stats.py "D:\demos\match.dem" --weapons all --shots-out shots.csv
+```
+
+Definitions follow <https://pirateswap.com/data-jeff>:
+
+- **Speed** = horizontal speed from the per-tick position change (64 tick).
+- **Standing still** = speed <= 5 u/s at the shot tick.
+- **Accuracy window** = 34% of the weapon's top speed (`WEAPON_ACCURACY_VELOCITY`);
+  a crouched shot counts as accurate.
+- **Bursts** from the recorded fire key: tap (1) / burst (2-4) / spray (5+).
+- **First-bullet strategy**: hold / counter-strafe / jiggle / run-and-gun.
+- A shot is a **hit** when the player deals damage within `HIT_WINDOW_TICKS` ticks.
+
+Options: `--player` (SteamID or name substring, repeatable; default all),
+`--weapons accuracy|all` (default `accuracy` = the rifles + Deagle from the
+article), `--format json|csv`, `--out`, and `--shots-out` for per-shot/burst
+detail. Without `--out` the result is printed to stdout.
 
 ---
 
