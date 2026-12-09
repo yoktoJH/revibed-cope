@@ -502,9 +502,9 @@ def _wait_for_demo_path(netcon):
 
 def play_demo(overLay):
     # If no path was given, connect first and let CS2 tell us what it is playing.
+    netcon = None
     if config.DEMO_PATH:
         df, parser = load_demo_dataframe()
-        netcon = None
     else:
         detect_netcon = _connect_netcon()
         config.DEMO_PATH = _wait_for_demo_path(detect_netcon)
