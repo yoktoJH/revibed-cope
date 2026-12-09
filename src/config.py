@@ -64,7 +64,7 @@ MOUSE_TOGGLE_KEY = 'F6'         # Show/hide mouse overlay
 KEY_TOGGLE_KEY = 'F7'           # Show/hide keys overlay
 VELOCITY_TOGGLE_KEY = 'F8'      # Show/hide velocity overlay
 PLAYER_NEXT_KEY = 'F9'          # Switch to the next demo player (manual override)
-PLAYER_AUTO_KEY = 'F10'         # Toggle auto-follow (GSI) on/off
+PLAYER_AUTO_KEY = 'F11'         # Toggle auto-follow (GSI) on/off
 
 ######################### Component colors #########################
 

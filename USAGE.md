@@ -118,6 +118,11 @@ A small label at the top of the screen shows the tracked player and whether it i
 `[GSI auto]` or `[manual]`. It also prints
 `Parsing shot events (weapon_fire / player_hurt)...` while it extracts the shots.
 
+If you stop the demo and open a **different** demo in CS2, the tool notices the
+change (`[Demo] CS2 switched to '...'`), re-parses the new file and follows it.
+The overlay pauses briefly while the new demo is parsed, then resumes at the
+current playback position.
+
 ### 4.1 Auto-follow the spectated player (GSI)
 
 While watching a demo you can freely switch POV in CS2; with GSI the overlay
@@ -168,7 +173,7 @@ If port `47321` is taken, change it in both the cfg and `GSI_PORT` in
 4. Play, pause, seek and change speed with CS2's normal controls — the overlay
    follows the tick on its own. Seeking and respawns simply reset the trails.
 5. To review a different POV, switch player in CS2. With GSI the overlay follows
-   automatically; without it press `F9` to cycle (and `F10` to toggle auto).
+   automatically; without it press `F9` to cycle (and `F11` to toggle auto).
 
 If the tool starts before CS2, it waits and retries until the port is available.
 
@@ -187,7 +192,7 @@ these overlay keys:
 | `F8`  | Show / hide the velocity graph |
 | `F5`  | Re-center the mouse overlay |
 | `F9`  | Switch to the next demo player (turns auto-follow off) |
-| `F10` | Toggle auto-follow (GSI) on / off |
+| `F11` | Toggle auto-follow (GSI) on / off |
 
 You can drag the keys panel and the velocity graph with the mouse. All keys and
 colors are configurable in `src/config.py`.
@@ -325,7 +330,7 @@ offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
   for `GSI_PORT`, so it is in manual mode (it prints this on startup). Run
   `python main.py --install-gsi`, then **restart CS2**. Check that port `47321`
   is not blocked/used by another program, and that only one `gamestate_integration_*.cfg`
-  points at that port. Press `F10` to make sure auto-follow is toggled on.
+  points at that port. Press `F11` to make sure auto-follow is toggled on.
 - **GSI config found but player still does not follow** — GSI only reports a
   spectated target while CS2 is actively spectating; in free-cam it keeps the
   last valid player. `GSI_STALE_SECONDS` controls how long a stale payload is
@@ -359,7 +364,7 @@ This fork is based on
   the demo tick, replacing the old `console.log`-based sync
 - All demo players are parsed at once; the overlay switches between them on the
   fly. With a Game State Integration config it auto-follows the player you
-  spectate in CS2 (`--install-gsi`), and it falls back to manual `F9`/`F10`
+  spectate in CS2 (`--install-gsi`), and it falls back to manual `F9`/`F11`
   switching otherwise
 - An offline stats exporter (`export_stats.py`, `src/stats.py`)
 

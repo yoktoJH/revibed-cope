@@ -158,13 +158,32 @@ class NetconClient:
 
     def get_tick(self):
         """Return the current demo file tick, or None if no demo is playing."""
-        match = self._query("demo_marktick", MARK_TICK_RE)
-        if match:
-            return int(match.group(1))
+        state = self.get_state()
+        return state["tick"] if state else None
 
-        # Fall back to demo_info on builds where demo_marktick is unavailable.
-        info = self.get_info()
-        return info["tick"] if info else None
+    def get_state(self):
+        """Return dict(tick, demo) for the current frame, or None.
+
+        Uses ``demo_marktick`` (which reports both the tick and the demo file as
+        ``Marked tick N in '<path>'``), so the demo path is available every frame
+        without an extra ``demo_info`` round-trip. Falls back to ``demo_info`` on
+        builds where ``demo_marktick`` is unavailable.
+        """
+        match = self._query("demo_marktick", MARK_TICK_RE)
+        if not match:
+            info = self.get_info()
+            if not info:
+                return None
+            return {"tick": info["tick"], "demo": info["demo"]}
+
+        # The file trails the tick on the same line; read a tiny bit more only if
+        # it was split across packets.
+        extra_deadline = time.monotonic() + min(self.timeout, 0.05)
+        self._read_until(MARK_FILE_RE, extra_deadline)
+        file_match = MARK_FILE_RE.search(self._buffer)
+        demo = file_match.group(1).strip() if file_match else None
+        self._buffer = ""
+        return {"tick": int(match.group(1)), "demo": demo}
 
     def get_info(self):
         """Return dict(tick, total, speed, demo) via demo_info, or None."""

@@ -1,5 +1,4 @@
 import math
-import os
 import time
 
 import numpy as np
@@ -358,6 +357,12 @@ def _switch_player(overlay_manager, name, shots, mode):
     print(f"[Player] Now showing {name} ({mode})")
 
 
+def _demo_key(path):
+    """Normalize a demo path to its file name so absolute/relative forms match."""
+    text = str(path or "").strip().strip('"').replace("\\", "/").rstrip("/")
+    return text.rsplit("/", 1)[-1].lower()
+
+
 def follow_playback(netcon, player_tables, shots_by_player, overlay_manager):
     """Render the overlay at whatever tick CS2 is currently playing.
 
@@ -365,36 +370,37 @@ def follow_playback(netcon, player_tables, shots_by_player, overlay_manager):
     the playback speed with CS2's normal replay controls are followed for free.
     The tracked player is chosen from GSI (spectated) or the manual hotkey
     selection.
+
+    Returns the demo path reported by CS2 when it changes (i.e. the user loaded
+    a different demo); the caller is expected to re-parse and follow it.
     """
     names = {
         player["steamid"]: player["name"]
         for player in player_selection.snapshot()["players"]
     }
+    parsed_key = _demo_key(getattr(config, "DEMO_PATH", "") or "")
 
     last_tick = None
     last_idx = None
     current_sid = None
     current_mode = None
 
-    # One-time sanity check, kept out of the hot loop: demo_info can be slow or
-    # unavailable on some builds, and retrying it every frame would stall the
-    # overlay.
-    info = netcon.get_info()
-    expected = os.path.basename(getattr(config, "DEMO_PATH", "") or "")
-    playing = os.path.basename((info or {}).get("demo") or "")
-    if expected and playing and playing != expected:
-        print(
-            f"[Warning] CS2 is playing '{playing}' but DEMO_PATH is "
-            f"'{expected}'. Parsing a different demo shows wrong data."
-        )
-
     print("[Ready] Use CS2's normal demo controls; the overlay follows automatically.")
 
     while True:
-        tick = netcon.get_tick()
+        state = netcon.get_state()
+        tick = state["tick"] if state else None
         if tick is None:
             time.sleep(config.NETCON_POLL_INTERVAL)
             continue
+
+        # If CS2 is now replaying a different demo, stop and let the caller
+        # re-parse it. Otherwise the overlay would render old tables at the new
+        # demo's ticks (completely wrong positions/players).
+        playing = state.get("demo")
+        if parsed_key and playing and _demo_key(playing) != parsed_key:
+            print(f"[Demo] CS2 switched to '{playing}'.")
+            return playing
 
         # Ignore tiny backward jitter from the console; treat larger jumps as seeks.
         if last_tick is not None and 0 <= (last_tick - tick) <= 2:
@@ -499,27 +505,49 @@ def _wait_for_demo_path(netcon):
 
 
 def play_demo(overLay):
-    # If no path was given, connect first and let CS2 tell us what it is playing.
+    """Parse the demo and follow playback, re-parsing when CS2 changes demos.
+
+    Runs forever: if the user stops a demo and loads another one in CS2,
+    ``follow_playback`` returns the newly reported demo, and we locate, parse and
+    follow that instead of showing stale data from the previous demo.
+    """
     netcon = None
-    if config.DEMO_PATH:
+    while True:
+        # If no path is known, connect first and let CS2 tell us what it plays.
+        if not config.DEMO_PATH:
+            netcon = netcon or _connect_netcon()
+            config.DEMO_PATH = _wait_for_demo_path(netcon)
+
+        print(f"[Demo] Parsing {config.DEMO_PATH} ...")
         df, parser = load_demo_dataframe()
-    else:
-        detect_netcon = _connect_netcon()
-        config.DEMO_PATH = _wait_for_demo_path(detect_netcon)
-        detect_netcon.close()
-        df, parser = load_demo_dataframe()
 
-    player_list, player_tables = build_player_tables(df)
-    if not player_list:
-        raise RuntimeError("No players found in the demo")
-    player_selection.set_players(player_list)
+        player_list, player_tables = build_player_tables(df)
+        if not player_list:
+            raise RuntimeError("No players found in the demo")
+        player_selection.set_players(player_list)
 
-    shots_by_player = parse_all_shot_markers(parser, player_tables)
+        shots_by_player = parse_all_shot_markers(parser, player_tables)
 
-    # Seed the overlays so the first frame shows the first player before playback.
-    first = player_list[0]
-    overLay.velocity_overlay.set_shots(shots_by_player.get(first["steamid"], []))
-    overLay.player_overlay.set_player(first["name"], player_selection.snapshot()["mode"])
+        # Seed the overlays so the first frame shows the first player before playback.
+        first = player_list[0]
+        overLay.velocity_overlay.set_shots(shots_by_player.get(first["steamid"], []))
+        overLay.player_overlay.set_player(
+            first["name"], player_selection.snapshot()["mode"]
+        )
 
-    netcon = netcon or _connect_netcon()
-    follow_playback(netcon, player_tables, shots_by_player, overLay)
+        netcon = netcon or _connect_netcon()
+        reported = follow_playback(netcon, player_tables, shots_by_player, overLay)
+
+        # CS2 switched demos: drop the old connection and re-detect/re-parse.
+        netcon.close()
+        netcon = None
+        resolved = find_demo_file(reported)
+        if resolved:
+            print(f"[Demo] Reloading {resolved} ...")
+            config.DEMO_PATH = resolved
+        else:
+            print(
+                f"[Demo] '{reported}' is not on disk yet; waiting for it to "
+                "appear..."
+            )
+            config.DEMO_PATH = ""

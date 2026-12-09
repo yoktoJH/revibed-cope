@@ -10,7 +10,7 @@ This tool is modification of
 
 The overlay follows the player you spectate in CS2 via Game State Integration
 (run `python main.py --install-gsi` once, then restart CS2). Without a GSI config
-it falls back to manual player switching with `F9` (next player) and `F10`
+it falls back to manual player switching with `F9` (next player) and `F11`
 (toggle auto-follow).
 
 You can start it with no demo path (`python main.py`): it asks CS2 which demo is
