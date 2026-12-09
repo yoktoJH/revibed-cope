@@ -375,24 +375,22 @@ def follow_playback(netcon, player_tables, shots_by_player, overlay_manager):
     last_idx = None
     current_sid = None
     current_mode = None
-    demo_checked = False
+
+    # One-time sanity check, kept out of the hot loop: demo_info can be slow or
+    # unavailable on some builds, and retrying it every frame would stall the
+    # overlay.
+    info = netcon.get_info()
+    expected = os.path.basename(getattr(config, "DEMO_PATH", "") or "")
+    playing = os.path.basename((info or {}).get("demo") or "")
+    if expected and playing and playing != expected:
+        print(
+            f"[Warning] CS2 is playing '{playing}' but DEMO_PATH is "
+            f"'{expected}'. Parsing a different demo shows wrong data."
+        )
 
     print("[Ready] Use CS2's normal demo controls; the overlay follows automatically.")
 
     while True:
-        # Check once which demo is loaded so we can warn about a mismatch.
-        if not demo_checked:
-            info = netcon.get_info()
-            if info:
-                demo_checked = True
-                expected = os.path.basename(getattr(config, "DEMO_PATH", "") or "")
-                playing = os.path.basename(info.get("demo") or "")
-                if expected and playing and playing != expected:
-                    print(
-                        f"[Warning] CS2 is playing '{playing}' but DEMO_PATH is "
-                        f"'{expected}'. Parsing a different demo shows wrong data."
-                    )
-
         tick = netcon.get_tick()
         if tick is None:
             time.sleep(config.NETCON_POLL_INTERVAL)

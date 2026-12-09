@@ -172,9 +172,10 @@ class NetconClient:
         if not match:
             return None
 
-        # The demo file trails the tick line as "File:<path>"; read a little more
-        # in case the reply was split across packets.
-        extra_deadline = time.monotonic() + min(max(self.timeout, 0.1), 0.3)
+        # The demo file trails the tick line as "File:<path>"; if it did not
+        # arrive with the tick reply, don't block — only the one-time mismatch
+        # check needs it, and a long wait here would cause stutter.
+        extra_deadline = time.monotonic() + min(self.timeout, 0.05)
         self._read_until(INFO_FILE_RE, extra_deadline)
 
         speed = 1.0
