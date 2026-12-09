@@ -8,6 +8,11 @@ This tool is modification of
 
 📖 Full setup and graph-reading guide: **[USAGE.md](USAGE.md)**
 
+The overlay follows the player you spectate in CS2 via Game State Integration
+(run `python main.py --install-gsi` once, then restart CS2). Without a GSI config
+it falls back to manual player switching with `F9` (next player) and `F10`
+(toggle auto-follow).
+
 ## 🤝 Contributing and use
 
 All of the changes in this repo were made by AI so I do not really care what you do with it.

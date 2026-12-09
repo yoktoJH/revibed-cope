@@ -89,6 +89,12 @@ class KeyOverlay:
         sustained_keys = {k for k, expire in self.key_timers.items() if expire >= now}
         self.current_keys = instant_keys | sustained_keys
 
+    def reset(self):
+        """Drop transient key state, e.g. when switching to another player."""
+        self.current_keys = set()
+        self.current_weapon = ""
+        self.key_timers = {}
+
     def paint(self, painter: QPainter):
         painter.setFont(QFont("Arial", 12, QFont.Bold))
         for key, r in KEY_LAYOUT.items():
@@ -410,6 +416,35 @@ class VelocityOverlay:
         painter.restore()
 
 
+class PlayerOverlay:
+    """Small always-on label showing which player is being tracked."""
+
+    def __init__(self):
+        screen_width, _ = get_screen_size()
+        self.width = 520
+        self.height = 40
+        self.rect = QRect(
+            int((screen_width - self.width) / 2), 12, self.width, self.height
+        )
+        self.name = ""
+        self.mode = ""
+
+    def set_player(self, name, mode):
+        self.name = name or ""
+        self.mode = mode or ""
+
+    def paint(self, painter: QPainter):
+        if not self.name:
+            return
+        painter.setBrush(PLAYER_LABEL_BKG_COLOR)
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(self.rect, 10, 10)
+        painter.setPen(Qt.white)
+        painter.setFont(QFont("Arial", 12, QFont.Bold))
+        mode = "GSI auto" if self.mode == "gsi" else "manual"
+        painter.drawText(self.rect, Qt.AlignCenter, f"{self.name}  [{mode}]")
+
+
 class OverlayManager(QWidget):
     def __init__(self):
         super().__init__()
@@ -424,6 +459,7 @@ class OverlayManager(QWidget):
         self.key_overlay = KeyOverlay()
         self.mouse_overlay = MouseOverlay()
         self.velocity_overlay = VelocityOverlay()
+        self.player_overlay = PlayerOverlay()
 
         self.dragging_overlay = None
         self.drag_offset = None
@@ -457,10 +493,11 @@ class OverlayManager(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        # Draw order: velocity -> keys -> mouse (mouse on top)
+        # Draw order: velocity -> keys -> mouse -> player label
         if velocity_show_flag.is_set():
             self.velocity_overlay.paint(painter)
         if key_show_flag.is_set():
             self.key_overlay.paint(painter)
         if mouse_show_flag.is_set():
             self.mouse_overlay.paint(painter)
+        self.player_overlay.paint(painter)

@@ -5,9 +5,11 @@ from PyQt5.QtWidgets import QApplication
 
 import src.config
 
+from src import gsi
 from src.overlay import OverlayManager
 from src.key_listener import listen_keyboard
 from src.demo_player import play_demo
+from src.state import player_selection
 
 # Priority: CLI argument > DEMO_PATH environment variable > src/config.py DEMO_PATH > fallback below
 # Optional fallback demo path. Leave empty to rely on the CLI/env/config value.
@@ -29,7 +31,12 @@ def resolve_demo_path(argv) -> str:
 
 
 if __name__ == "__main__":
-    demo_path = resolve_demo_path(sys.argv)
+    argv = list(sys.argv)
+    install_gsi = "--install-gsi" in argv
+    if install_gsi:
+        argv = [arg for arg in argv if arg != "--install-gsi"]
+
+    demo_path = resolve_demo_path(argv)
     if demo_path:
         src.config.DEMO_PATH = demo_path
         if not os.path.exists(demo_path):
@@ -41,6 +48,52 @@ if __name__ == "__main__":
         "[Hint] Start CS2 with `-insecure -netconport "
         f"{src.config.NETCON_PORT}` so the overlay can read the playback tick."
     )
+
+    if src.config.GSI_ENABLED:
+        listening = gsi.start(src.config.GSI_HOST, src.config.GSI_PORT)
+        if install_gsi:
+            written = gsi.write_gsi_config(
+                src.config.GSI_HOST,
+                src.config.GSI_PORT,
+                src.config.GSI_CONFIG_NAME,
+            )
+            if written:
+                print(f"[GSI] Installed GSI config: {written}")
+                print("[GSI] Restart CS2 so it picks the config up.")
+            else:
+                print(
+                    "[GSI] Could not find a writable CS2 `game/csgo/cfg` folder. "
+                    "See USAGE.md to install the config manually."
+                )
+
+        config_path = gsi.find_gsi_config(src.config.GSI_PORT)
+        if config_path and listening:
+            player_selection.set_mode("gsi")
+            print(f"[GSI] Found GSI config: {config_path}")
+            print(
+                "[GSI] Auto-following the spectated player "
+                f"({src.config.PLAYER_NEXT_KEY} = next player, "
+                f"{src.config.PLAYER_AUTO_KEY} = toggle auto)."
+            )
+        else:
+            player_selection.set_mode("manual")
+            if config_path and not listening:
+                print(
+                    f"[GSI] Found a config but could not listen on "
+                    f"{src.config.GSI_HOST}:{src.config.GSI_PORT}; "
+                    "using manual player switching."
+                )
+            else:
+                print(
+                    f"[GSI] No GSI config for port {src.config.GSI_PORT} was "
+                    "found; using manual player switching."
+                )
+            print(
+                f"[GSI] {src.config.PLAYER_NEXT_KEY} = next player, "
+                f"{src.config.PLAYER_AUTO_KEY} = toggle auto-follow. "
+                "Run `python main.py --install-gsi` (then restart CS2) to enable "
+                "auto-follow. See USAGE.md."
+            )
 
     app = QApplication(sys.argv[:1])
 

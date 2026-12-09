@@ -93,18 +93,57 @@ editing `DEMO_PATH` in `src/config.py`. Precedence is:
 3. `src/config.py`
 4. a hard-coded default in `main.py`
 
-On startup the tool parses the demo (this can take a minute or two), then asks
-which player to follow:
+On startup the tool parses **every player** in the demo (this can take a minute
+or two) and then decides how to choose which player to show:
 
-```
-=== Players ===
-0: playerOne (7656119...)
-1: playerTwo (7656119...)
-Select a player number:
-```
+- **Auto-follow (GSI):** if a Game State Integration config for the tool is
+  installed, the overlay follows whoever you spectate in CS2. It prints
+  `[GSI] Found GSI config: ...` on startup.
+- **Manual:** if no GSI config is found, it prints a notice and uses manual
+  switching — press `F9` to cycle players (see section 4.1 to enable auto-follow).
 
-Enter the number of the POV you want to review. It then prints
+A small label at the top of the screen shows the tracked player and whether it is
+`[GSI auto]` or `[manual]`. It also prints
 `Parsing shot events (weapon_fire / player_hurt)...` while it extracts the shots.
+
+### 4.1 Auto-follow the spectated player (GSI)
+
+While watching a demo you can freely switch POV in CS2; with GSI the overlay
+switches with you. Setup (one time):
+
+```bash
+python main.py --install-gsi
+```
+
+This writes `gamestate_integration_cs2overlay.cfg` into CS2's `game/csgo/cfg`
+folder and points it at `127.0.0.1:47321`. **Restart CS2** so it picks the config
+up. On the next run the tool prints `[GSI] Found GSI config` and auto-follows the
+spectated player. GSI is Valve's official, local integration — no memory reading
+or injection. The tick still comes from netcon.
+
+If the automatic install cannot find CS2's `cfg` folder (unusual Steam library),
+drop the file manually into
+`...\Counter-Strike Global Offensive\game\csgo\cfg\`:
+
+```
+"CS2 Demo Visualizer Overlay"
+{
+    "uri"        "http://127.0.0.1:47321/"
+    "timeout"    "5.0"
+    "buffer"     "0.1"
+    "throttle"   "0.1"
+    "heartbeat"  "5.0"
+    "data"
+    {
+        "player_id"     "1"
+        "player_state"  "1"
+        "allplayers_id" "1"
+    }
+}
+```
+
+If port `47321` is taken, change it in both the cfg and `GSI_PORT` in
+`src/config.py`.
 
 ---
 
@@ -116,6 +155,8 @@ Enter the number of the POV you want to review. It then prints
    `[Ready] Use CS2's normal demo controls; the overlay follows automatically.`
 4. Play, pause, seek and change speed with CS2's normal controls — the overlay
    follows the tick on its own. Seeking and respawns simply reset the trails.
+5. To review a different POV, switch player in CS2. With GSI the overlay follows
+   automatically; without it press `F9` to cycle (and `F10` to toggle auto).
 
 If the tool starts before CS2, it waits and retries until the port is available.
 
@@ -133,6 +174,8 @@ these overlay keys:
 | `F7`  | Show / hide the keys overlay |
 | `F8`  | Show / hide the velocity graph |
 | `F5`  | Re-center the mouse overlay |
+| `F9`  | Switch to the next demo player (turns auto-follow off) |
+| `F10` | Toggle auto-follow (GSI) on / off |
 
 You can drag the keys panel and the velocity graph with the mouse. All keys and
 colors are configurable in `src/config.py`.
@@ -224,6 +267,11 @@ WEAPON_ACCURACY_VELOCITY = {
 | `NETCON_TIMEOUT` | Per-query socket timeout (seconds) |
 | `NETCON_POLL_INTERVAL` | How often the tick is polled (seconds) |
 | `NETCON_RECONNECT_INTERVAL` | Retry delay while waiting for CS2 |
+| `GSI_ENABLED` | Start the Game State Integration listener (auto-follow) |
+| `GSI_HOST` / `GSI_PORT` | Local address the GSI config posts to (must match the cfg) |
+| `GSI_CONFIG_NAME` | Filename used by `--install-gsi` |
+| `GSI_STALE_SECONDS` | GSI data older than this falls back to manual switching |
+| `PLAYER_NEXT_KEY` / `PLAYER_AUTO_KEY` | Cycle player / toggle auto-follow hotkeys |
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | Overlay resolution; `None` = auto |
 | `KEY_LAYOUT_SCALE`, `MOUSE_LAYOUT_SCALE`, `VELOCITY_LAYOUT_SCALE` | Overlay scales |
 | `MOUSE_YAW_SCALE`, `MOUSE_PITCH_SCALE` | Mouse-trail sensitivity |
@@ -257,6 +305,15 @@ offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
 - **Overlay shows the wrong player/data** — the demo being parsed
   (`DEMO_PATH`) differs from the one playing in CS2. Point the tool at the same
   file; a mismatch is also warned about in the terminal.
+- **Auto-follow does not switch players** — the tool did not find a GSI config
+  for `GSI_PORT`, so it is in manual mode (it prints this on startup). Run
+  `python main.py --install-gsi`, then **restart CS2**. Check that port `47321`
+  is not blocked/used by another program, and that only one `gamestate_integration_*.cfg`
+  points at that port. Press `F10` to make sure auto-follow is toggled on.
+- **GSI config found but player still does not follow** — GSI only reports a
+  spectated target while CS2 is actively spectating; in free-cam it keeps the
+  last valid player. `GSI_STALE_SECONDS` controls how long a stale payload is
+  trusted.
 - **No shot markers** — check the terminal. If it says there are no
   `weapon_fire` events, the demo may be too old, or the selected player did not
   shoot. If the weapon is not in `WEAPON_ACCURACY_VELOCITY`, its shots are
@@ -283,7 +340,11 @@ This fork is based on
   red cross = inaccurate miss)
 - `ACCURATE` / `MOVING` status text and accuracy-based line coloring
 - Netcon-based sync: the overlay follows CS2's normal replay controls by polling
-  the demo tick, replacing the old `console.log` + `F9` handshake
+  the demo tick, replacing the old `console.log`-based sync
+- All demo players are parsed at once; the overlay switches between them on the
+  fly. With a Game State Integration config it auto-follows the player you
+  spectate in CS2 (`--install-gsi`), and it falls back to manual `F9`/`F10`
+  switching otherwise
 - An offline stats exporter (`export_stats.py`, `src/stats.py`)
 
 The mouse trail, keys overlay and velocity graph themselves come from the

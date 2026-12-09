@@ -7,12 +7,15 @@ from .config import (
     KEY_TOGGLE_KEY,
     VELOCITY_TOGGLE_KEY,
     MOUSE_CENTER_KEY,
+    PLAYER_NEXT_KEY,
+    PLAYER_AUTO_KEY,
 )
 from .state import (
     mouse_show_flag,
     key_show_flag,
     velocity_show_flag,
     mouse_offset_flag,
+    player_selection,
 )
 
 POLL_INTERVAL = 0.01  # Idle poll interval, avoids busy-waiting a full CPU core
@@ -50,6 +53,18 @@ def listen_keyboard():
         elif keyboard.is_pressed(MOUSE_CENTER_KEY):
             mouse_offset_flag.set()
             print(f"[keys] {MOUSE_CENTER_KEY} pressed, re-centering mouse overlay")
+            time.sleep(DEBOUNCE_INTERVAL)
+        elif keyboard.is_pressed(PLAYER_NEXT_KEY):
+            player = player_selection.cycle(1)
+            if player:
+                print(f"[keys] {PLAYER_NEXT_KEY} pressed, showing {player['name']} (manual)")
+            else:
+                print(f"[keys] {PLAYER_NEXT_KEY} pressed, players are still loading")
+            time.sleep(DEBOUNCE_INTERVAL)
+        elif keyboard.is_pressed(PLAYER_AUTO_KEY):
+            auto = player_selection.toggle_auto()
+            state = "on" if auto else "off"
+            print(f"[keys] {PLAYER_AUTO_KEY} pressed, auto-follow {state}")
             time.sleep(DEBOUNCE_INTERVAL)
         else:
             time.sleep(POLL_INTERVAL)

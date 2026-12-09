@@ -17,6 +17,17 @@ NETCON_TIMEOUT = 0.25            # Per-query socket timeout (seconds)
 NETCON_POLL_INTERVAL = 0.05      # How often the playback tick is polled (seconds)
 NETCON_RECONNECT_INTERVAL = 1.0  # Retry delay while waiting for CS2 (seconds)
 
+# Game State Integration (GSI). CS2 can POST JSON state to a local HTTP server
+# described by a `gamestate_integration_*.cfg` in `game/csgo/cfg`. During demo /
+# GOTV playback the payload tells us which player is being spectated, so the
+# overlay can follow whoever you switch to in-game. If no config is found the
+# overlay falls back to manual switching with PLAYER_NEXT_KEY.
+GSI_ENABLED = True
+GSI_HOST = "127.0.0.1"
+GSI_PORT = 47321
+GSI_CONFIG_NAME = "gamestate_integration_cs2overlay.cfg"
+GSI_STALE_SECONDS = 15.0         # Ignore GSI data older than this (falls back to manual)
+
 
 ######################### Tunable parameters #########################
 
@@ -48,6 +59,8 @@ MOUSE_CENTER_KEY = 'F5'         # Re-center the mouse overlay
 MOUSE_TOGGLE_KEY = 'F6'         # Show/hide mouse overlay
 KEY_TOGGLE_KEY = 'F7'           # Show/hide keys overlay
 VELOCITY_TOGGLE_KEY = 'F8'      # Show/hide velocity overlay
+PLAYER_NEXT_KEY = 'F9'          # Switch to the next demo player (manual override)
+PLAYER_AUTO_KEY = 'F10'         # Toggle auto-follow (GSI) on/off
 
 ######################### Component colors #########################
 
@@ -67,6 +80,9 @@ VELOCITY_ACCURACY_COLOR = QColor(255, 255, 0, 180)  # Accuracy cutoff line color
 SHOT_HIT_COLOR = QColor(0, 220, 90)                 # Accurate + hit: green filled circle
 SHOT_ACCURATE_COLOR = QColor(255, 255, 255)         # Accurate + miss: white filled circle
 VELOCITY_INACCURATE_COLOR = QColor(255, 60, 60)     # Inaccurate (fired while moving): red cross
+
+# Player label (shows which player the overlay is currently tracking)
+PLAYER_LABEL_BKG_COLOR = QColor(0, 0, 0, 150)
 
 # Hit detection: match a fire event with a player_hurt within N ticks after it
 SHOT_HIT_WINDOW_TICKS = 2
