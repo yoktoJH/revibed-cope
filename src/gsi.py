@@ -15,11 +15,11 @@ latest spectated SteamID in a thread-safe holder. It also helps locate the CS2
 
 import json
 import os
-import re
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .cs2_paths import find_cs2_cfg_dirs
 
 CONFIG_TEMPLATE = '''"CS2 Demo Visualizer Overlay"
 {
@@ -44,9 +44,6 @@ CONFIG_TEMPLATE = '''"CS2 Demo Visualizer Overlay"
     }
 }
 '''
-
-CS2_FOLDER_NAMES = ("Counter-Strike Global Offensive", "Counter-Strike 2")
-
 
 class GsiState:
     """Latest spectated player reported by CS2 (thread-safe)."""
@@ -131,53 +128,6 @@ def start(host, port):
     thread.start()
     _listener = httpd
     return True
-
-
-def _candidate_steam_roots():
-    home = os.path.expanduser("~")
-    roots = []
-    if sys.platform.startswith("win"):
-        for env in ("ProgramFiles(x86)", "ProgramFiles"):
-            base = os.environ.get(env)
-            if base:
-                roots.append(os.path.join(base, "Steam"))
-        roots += [r"C:\Program Files (x86)\Steam", r"C:\Steam"]
-    elif sys.platform == "darwin":
-        roots.append(os.path.join(home, "Library", "Application Support", "Steam"))
-    else:
-        roots += [
-            os.path.join(home, ".steam", "steam"),
-            os.path.join(home, ".steam", "root"),
-            os.path.join(home, ".local", "share", "Steam"),
-        ]
-    return roots
-
-
-def _steam_libraries(steam_root):
-    libraries = [steam_root]
-    vdf = os.path.join(steam_root, "steamapps", "libraryfolders.vdf")
-    try:
-        with open(vdf, encoding="utf-8", errors="ignore") as handle:
-            text = handle.read()
-    except OSError:
-        return libraries
-    for match in re.finditer(r'"path"\s*"([^"]+)"', text):
-        libraries.append(match.group(1).replace("\\\\", "\\"))
-    return libraries
-
-
-def find_cs2_cfg_dirs():
-    """Best-effort search for CS2's ``game/csgo/cfg`` folder(s)."""
-    seen = []
-    for root in _candidate_steam_roots():
-        for library in _steam_libraries(root):
-            for folder in CS2_FOLDER_NAMES:
-                cfg = os.path.join(
-                    library, "steamapps", "common", folder, "game", "csgo", "cfg"
-                )
-                if os.path.isdir(cfg) and cfg not in seen:
-                    seen.append(cfg)
-    return seen
 
 
 def find_gsi_config(port):

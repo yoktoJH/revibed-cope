@@ -93,6 +93,18 @@ editing `DEMO_PATH` in `src/config.py`. Precedence is:
 3. `src/config.py`
 4. a hard-coded default in `main.py`
 
+You can also start it with **no path at all**:
+
+```bash
+python main.py
+```
+
+The tool connects to CS2, asks which demo is being replayed (`demo_info`), finds
+that file inside your Steam libraries (including `game/csgo/replays`) and parses
+it. The overlay therefore appears a little later (parsing takes time and playback
+keeps going), but you never have to pass the demo file again. It prints
+`[Demo] CS2 is replaying: ...` and `[Demo] Found demo file: ...` while doing this.
+
 On startup the tool parses **every player** in the demo (this can take a minute
 or two) and then decides how to choose which player to show:
 
@@ -267,6 +279,7 @@ WEAPON_ACCURACY_VELOCITY = {
 | `NETCON_TIMEOUT` | Per-query socket timeout (seconds) |
 | `NETCON_POLL_INTERVAL` | How often the tick is polled (seconds) |
 | `NETCON_RECONNECT_INTERVAL` | Retry delay while waiting for CS2 |
+| `DEMO_DETECT_INTERVAL` | Poll interval while waiting for CS2 to report the demo being replayed |
 | `GSI_ENABLED` | Start the Game State Integration listener (auto-follow) |
 | `GSI_HOST` / `GSI_PORT` | Local address the GSI config posts to (must match the cfg) |
 | `GSI_CONFIG_NAME` | Filename used by `--install-gsi` |
@@ -302,6 +315,9 @@ offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
   reachable. Confirm CS2 was started with `-insecure -netconport 2121`, that the
   port matches `NETCON_PORT`, and (on Windows) try adding `-tools`. Another
   program may be using the port.
+- **Auto-detected demo is "not on disk yet"** — the demo you are watching is not
+  inside a standard Steam library (custom `playdemo` path), so it cannot be
+  found. Pass the path explicitly: `python main.py "D:\path\to\demo.dem"`.
 - **Overlay shows the wrong player/data** — the demo being parsed
   (`DEMO_PATH`) differs from the one playing in CS2. Point the tool at the same
   file; a mismatch is also warned about in the terminal.

@@ -13,6 +13,9 @@ The overlay follows the player you spectate in CS2 via Game State Integration
 it falls back to manual player switching with `F9` (next player) and `F10`
 (toggle auto-follow).
 
+You can start it with no demo path (`python main.py`): it asks CS2 which demo is
+being replayed, locates that file and parses it automatically.
+
 ## 🤝 Contributing and use
 
 All of the changes in this repo were made by AI so I do not really care what you do with it.

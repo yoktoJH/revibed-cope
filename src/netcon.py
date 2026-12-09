@@ -21,8 +21,9 @@ MARK_TICK_RE = re.compile(r"Marked tick (\d+)")
 INFO_TICK_RE = re.compile(r"Currently playing (\d+) of (\d+) ticks")
 # demo_info: "at 1.00x speed"
 INFO_SPEED_RE = re.compile(r"at ([\d.]+)x speed")
-# demo_info: "Demo contents for demo.dem:"
-INFO_DEMO_RE = re.compile(r"Demo contents for (.+?):")
+# demo_info: "Demo contents for demo.dem:" (greedy so Windows drive letters like
+# "C:\..." are not cut at the drive colon; "." won't cross newlines)
+INFO_DEMO_RE = re.compile(r"Demo contents for (.+):")
 
 
 class NetconClient:

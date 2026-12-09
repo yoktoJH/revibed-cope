@@ -12,6 +12,7 @@ from .config import (
     SHOT_HIT_WINDOW_TICKS,
 )
 from .buttons import extract_buttons
+from .cs2_paths import find_demo_file
 from .gsi import gsi_state
 from .netcon import NetconClient
 from .state import player_selection
@@ -449,8 +450,67 @@ def follow_playback(netcon, player_tables, shots_by_player, overlay_manager):
         time.sleep(config.NETCON_POLL_INTERVAL)
 
 
+def _connect_netcon():
+    netcon = NetconClient(config.NETCON_HOST, config.NETCON_PORT, config.NETCON_TIMEOUT)
+    print(f"Connecting to CS2 netcon at {config.NETCON_HOST}:{config.NETCON_PORT} ...")
+    while not netcon.connect():
+        print(
+            "  ... waiting for CS2. Launch it with "
+            f"`-insecure -netconport {config.NETCON_PORT}` and open a demo."
+        )
+        time.sleep(config.NETCON_RECONNECT_INTERVAL)
+    print("[OK] Connected to CS2 netcon.")
+    return netcon
+
+
+def _wait_for_demo_path(netcon):
+    """Ask CS2 which demo it is replaying and locate that file on disk.
+
+    Lets the tool start with no demo path: the data appears a bit later (CS2's
+    demo still has to be parsed), but the user does not have to pass the file.
+    """
+    print(
+        "[Demo] No demo path set; waiting for CS2 to report the demo it is "
+        "replaying (open a demo in CS2 to continue)..."
+    )
+    last_reported = None
+    warned = False
+
+    while True:
+        info = netcon.get_info()
+        reported = info.get("demo") if info else None
+
+        if reported:
+            if reported != last_reported:
+                last_reported = reported
+                warned = False
+                print(f"[Demo] CS2 is replaying: {reported}")
+
+            path = find_demo_file(reported)
+            if path:
+                print(f"[Demo] Found demo file: {path}")
+                return path
+
+            if not warned:
+                print(
+                    f"[Demo] '{reported}' is not on disk yet. Looking in CS2's "
+                    "`game/csgo` and `replays` folders..."
+                )
+                warned = True
+
+        time.sleep(config.DEMO_DETECT_INTERVAL)
+
+
 def play_demo(overLay):
-    df, parser = load_demo_dataframe()
+    # If no path was given, connect first and let CS2 tell us what it is playing.
+    if config.DEMO_PATH:
+        df, parser = load_demo_dataframe()
+        netcon = None
+    else:
+        detect_netcon = _connect_netcon()
+        config.DEMO_PATH = _wait_for_demo_path(detect_netcon)
+        detect_netcon.close()
+        df, parser = load_demo_dataframe()
 
     player_list, player_tables = build_player_tables(df)
     if not player_list:
@@ -464,14 +524,5 @@ def play_demo(overLay):
     overLay.velocity_overlay.set_shots(shots_by_player.get(first["steamid"], []))
     overLay.player_overlay.set_player(first["name"], player_selection.snapshot()["mode"])
 
-    netcon = NetconClient(config.NETCON_HOST, config.NETCON_PORT, config.NETCON_TIMEOUT)
-    print(f"Connecting to CS2 netcon at {config.NETCON_HOST}:{config.NETCON_PORT} ...")
-    while not netcon.connect():
-        print(
-            "  ... waiting for CS2. Launch it with "
-            f"`-insecure -netconport {config.NETCON_PORT}` and open a demo."
-        )
-        time.sleep(config.NETCON_RECONNECT_INTERVAL)
-    print("[OK] Connected to CS2 netcon.")
-
+    netcon = netcon or _connect_netcon()
     follow_playback(netcon, player_tables, shots_by_player, overLay)

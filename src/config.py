@@ -17,6 +17,10 @@ NETCON_TIMEOUT = 0.25            # Per-query socket timeout (seconds)
 NETCON_POLL_INTERVAL = 0.05      # How often the playback tick is polled (seconds)
 NETCON_RECONNECT_INTERVAL = 1.0  # Retry delay while waiting for CS2 (seconds)
 
+# Demo auto-detection: when no demo path is given, ask CS2 (via netcon) which
+# demo it is replaying and parse that file. Poll interval while waiting.
+DEMO_DETECT_INTERVAL = 1.0      # Seconds between "what demo is playing?" polls
+
 # Game State Integration (GSI). CS2 can POST JSON state to a local HTTP server
 # described by a `gamestate_integration_*.cfg` in `game/csgo/cfg`. During demo /
 # GOTV playback the payload tells us which player is being spectated, so the

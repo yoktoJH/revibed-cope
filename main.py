@@ -42,7 +42,10 @@ if __name__ == "__main__":
         if not os.path.exists(demo_path):
             print(f"[Warning] Demo file does not exist: {demo_path}")
     else:
-        print("[Warning] No demo path given. Start with `python main.py <demo path>`")
+        print(
+            "[Demo] No demo path given; will detect the demo CS2 is replaying "
+            "(start CS2 and open a demo)."
+        )
 
     print(
         "[Hint] Start CS2 with `-insecure -netconport "
