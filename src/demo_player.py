@@ -477,8 +477,7 @@ def _wait_for_demo_path(netcon):
     warned = False
 
     while True:
-        info = netcon.get_info()
-        reported = info.get("demo") if info else None
+        reported = netcon.get_demo_path()
 
         if reported:
             if reported != last_reported:

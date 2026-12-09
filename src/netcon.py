@@ -15,15 +15,18 @@ import re
 import socket
 import time
 
-# demo_marktick: "Marked tick 39262"
+# demo_marktick: "Marked tick 39262 in 'replays\match730_....dem'"
 MARK_TICK_RE = re.compile(r"Marked tick (\d+)")
-# demo_info: "Currently playing 12500 of 160000 ticks (0:03:15 / 0:41:40)"
+MARK_FILE_RE = re.compile(r"Marked tick \d+ in '([^']+)'")
+# demo_info: "Currently playing 12500 of 160000 ticks. Minutes:3.25 File:<path>"
 INFO_TICK_RE = re.compile(r"Currently playing (\d+) of (\d+) ticks")
-# demo_info: "at 1.00x speed"
-INFO_SPEED_RE = re.compile(r"at ([\d.]+)x speed")
-# demo_info: "Demo contents for demo.dem:" (greedy so Windows drive letters like
-# "C:\..." are not cut at the drive colon; "." won't cross newlines)
+# demo_info reports the replaying demo at the end of the tick line as "File:<path>".
+INFO_FILE_RE = re.compile(r"File:([^\r\n]+)")
+# Some builds/commands print "Demo contents for <path>:" (greedy keeps a C:\ drive
+# colon; "." won't cross newlines).
 INFO_DEMO_RE = re.compile(r"Demo contents for (.+):")
+# demo_info speed, if the build includes it.
+INFO_SPEED_RE = re.compile(r"at ([\d.]+)x speed")
 
 
 class NetconClient:
@@ -119,6 +122,40 @@ class NetconClient:
 
     # -- high level ------------------------------------------------------
 
+    def _demo_from_buffer(self):
+        """Extract the demo file from whatever response is in the buffer."""
+        for pattern in (INFO_FILE_RE, MARK_FILE_RE, INFO_DEMO_RE):
+            match = pattern.search(self._buffer)
+            if not match:
+                continue
+            name = match.group(1).strip().strip('"').strip("'")
+            if name:
+                return name
+        return None
+
+    def get_demo_path(self):
+        """Return the demo file CS2 says it is replaying, or None.
+
+        Deliberately independent of tick parsing so a changed tick/speed format
+        cannot block demo detection. Tries ``demo_info`` (``File:<path>``),
+        then ``demo_marktick`` (``Marked tick N in '<path>'``).
+        """
+        for command, pattern in (
+            ("demo_info", INFO_FILE_RE),
+            ("demo_marktick", MARK_FILE_RE),
+        ):
+            if not self.connected and not self.connect():
+                return None
+            self._buffer = ""
+            if not self._send(command):
+                return None
+            deadline = time.monotonic() + max(self.timeout, 0.3)
+            self._read_until(pattern, deadline)
+            name = self._demo_from_buffer()
+            if name:
+                return name
+        return None
+
     def get_tick(self):
         """Return the current demo file tick, or None if no demo is playing."""
         match = self._query("demo_marktick", MARK_TICK_RE)
@@ -135,9 +172,10 @@ class NetconClient:
         if not match:
             return None
 
-        # Speed / demo name may arrive in the same chunk; try a tiny extra read.
-        extra_deadline = time.monotonic() + min(self.timeout, 0.05)
-        self._read_until(INFO_SPEED_RE, extra_deadline)
+        # The demo file trails the tick line as "File:<path>"; read a little more
+        # in case the reply was split across packets.
+        extra_deadline = time.monotonic() + min(max(self.timeout, 0.1), 0.3)
+        self._read_until(INFO_FILE_RE, extra_deadline)
 
         speed = 1.0
         speed_match = INFO_SPEED_RE.search(self._buffer)
@@ -147,10 +185,7 @@ class NetconClient:
             except ValueError:
                 pass
 
-        demo = None
-        demo_match = INFO_DEMO_RE.search(self._buffer)
-        if demo_match:
-            demo = demo_match.group(1).strip()
+        demo = self._demo_from_buffer()
 
         self._buffer = ""
         return {
