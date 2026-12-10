@@ -274,6 +274,10 @@ class VelocityOverlay:
         self.shots = []
         self.current_tick = 0
         self.weapon = ""
+        # Last weapon that has an accuracy cutoff. Kept while holding a weapon
+        # without one (knife, grenade, ...) so the cutoff line does not vanish.
+        self.accuracy_weapon = ""
+        self.accuracy_limit = None
 
         self.dragging = False
         self.drag_offset = None
@@ -285,12 +289,21 @@ class VelocityOverlay:
     def reset(self):
         """Drop the buffered curve, e.g. after a seek or respawn gap."""
         self.velocity_data.clear()
+        # Forget the last gun: after a seek/player switch that weapon may be
+        # wrong, so don't keep drawing its cutoff line.
+        self.accuracy_weapon = ""
+        self.accuracy_limit = None
 
     def update_velocity(self, v, pressed_keys=set(), weapon_name="", tick=0):
         if is_nan(v):
             v = 0.0
         # When dead / spectator, weapon is NaN; keep an empty string so the cutoff isn't misjudged
         self.weapon = "" if is_nan(weapon_name) else weapon_name
+        limit = WEAPON_ACCURACY_VELOCITY.get(self.weapon)
+        if limit is not None:
+            # Remember the last gun; non-gun weapons keep the previous cutoff line.
+            self.accuracy_weapon = self.weapon
+            self.accuracy_limit = limit
         self.current_tick = int(tick)
 
         self.velocity_data.append((self.current_tick, float(v), pressed_keys))
@@ -331,7 +344,10 @@ class VelocityOverlay:
 
         window_ticks = self._window_ticks()
         window_start = self.current_tick - window_ticks
-        limit = WEAPON_ACCURACY_VELOCITY.get(self.weapon)
+        # Use the last gun's cutoff even while holding a knife/grenade, so the
+        # accuracy line stays visible until the next gun.
+        limit = self.accuracy_limit
+        limit_weapon = self.accuracy_weapon
 
         # ---- Velocity line (red above the cutoff, cyan below) ----
         coords = [
@@ -367,7 +383,7 @@ class VelocityOverlay:
             painter.setPen(Qt.yellow)
             painter.setFont(QFont("Arial", 10, QFont.Bold))
             painter.drawText(
-                self.rect.x() + 10, int(y) - 5, f"{self.weapon} accuracy: {limit:.1f}"
+                self.rect.x() + 10, int(y) - 5, f"{limit_weapon} accuracy: {limit:.1f}"
             )
 
         # ---- Shot markers ----
