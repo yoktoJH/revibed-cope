@@ -14,7 +14,7 @@ from .buttons import extract_buttons
 from .cs2_paths import find_demo_file
 from .gsi import gsi_state
 from .netcon import NetconClient
-from .state import player_selection, demo_ready
+from .state import player_selection, demo_ready, demo_playback
 
 # Each usercmd button-state field covers 32 button bits (_1: 0-31, _2: 32-63, _3: 64-95)
 BUTTON_STATE_PROPS = (
@@ -391,8 +391,15 @@ def follow_playback(netcon, player_tables, shots_by_player, overlay_manager):
         state = netcon.get_state()
         tick = state["tick"] if state else None
         if tick is None:
+            # Demo finished/unloaded, game closed, or netcon is unreachable:
+            # stop refreshing ``demo_playback`` so the overlay hides once the
+            # staleness timeout passes.
             time.sleep(config.NETCON_POLL_INTERVAL)
             continue
+
+        # CS2 answered with a tick: a demo is loaded and replaying (paused still
+        # counts). This keeps the overlay on screen.
+        demo_playback.mark_active()
 
         # If CS2 is now replaying a different demo, stop and let the caller
         # re-parse it. Otherwise the overlay would render old tables at the new
@@ -519,6 +526,9 @@ def play_demo(overLay):
             config.DEMO_PATH = _wait_for_demo_path(netcon)
 
         print(f"[Demo] Parsing {config.DEMO_PATH} ...")
+        # The previous demo's data no longer matches what CS2 is replaying, so
+        # keep the overlay hidden until this parse finishes.
+        demo_ready.clear()
         df, parser = load_demo_dataframe()
 
         player_list, player_tables = build_player_tables(df)
@@ -536,7 +546,8 @@ def play_demo(overLay):
         )
 
         # The overlay now has data it can draw. It still stays hidden until CS2
-        # is the focused window (see src/focus.py and REQUIRE_DEMO_BEFORE_DRAWING).
+        # is the focused window *and* still reports a playback tick (see
+        # src/focus.py and DRAW_ONLY_WHILE_DEMO_PLAYING).
         demo_ready.set()
 
         netcon = netcon or _connect_netcon()

@@ -1,3 +1,4 @@
+import time
 import threading
 
 mouse_show_flag = threading.Event()
@@ -6,13 +7,42 @@ velocity_show_flag = threading.Event()
 
 mouse_offset_flag = threading.Event()
 
-# Set once a demo has been parsed and the overlay has data to draw. The window
-# stays hidden before that (see REQUIRE_DEMO_BEFORE_DRAWING in config.py).
+# Set once a demo has been parsed and the overlay has data to draw. Cleared
+# again while a changed demo is re-parsed. The window stays hidden before that
+# (see DRAW_ONLY_WHILE_DEMO_PLAYING in config.py).
 demo_ready = threading.Event()
 
 # Manual visibility override (OVERLAY_FORCE_KEY): draw even when the focus/demo
 # gate would hide the overlay.
 force_show_flag = threading.Event()
+
+
+class DemoPlaybackState:
+    """Tracks the last time CS2 answered with a demo playback tick.
+
+    CS2 only reports a tick while a demo is loaded and replaying, so letting
+    this go stale is how the overlay learns that the demo (or the game) was
+    closed. A *paused* demo still answers, which is what we want while
+    reviewing a round.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._last = 0.0
+
+    def mark_active(self):
+        with self._lock:
+            self._last = time.monotonic()
+
+    def active(self, stale_seconds):
+        """True if a playback tick was seen within ``stale_seconds``."""
+        with self._lock:
+            if not self._last:
+                return False
+            return (time.monotonic() - self._last) <= stale_seconds
+
+
+demo_playback = DemoPlaybackState()
 
 
 class PlayerSelection:

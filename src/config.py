@@ -41,11 +41,18 @@ GSI_STALE_SECONDS = 15.0         # Ignore GSI data older than this (falls back t
 # administrator rights, no driver and no hooking.
 FOCUS_ONLY_WHEN_CS2_FOCUSED = True
 
-# Never draw before a demo has been parsed and is being followed. This is also
-# the automatic fallback when the focus check is unavailable (non-Windows, or
-# the focused process cannot be identified), so the overlay does not sit on top
-# of every window all the time.
-REQUIRE_DEMO_BEFORE_DRAWING = True
+# Only draw the overlay while CS2 is replaying a demo: the overlay appears once
+# a demo has been parsed *and* CS2 still reports a playback tick, and hides
+# again as soon as the demo (or the game) is closed. A paused demo still
+# reports a tick, so pausing to read the graph keeps the overlay visible. This
+# is also the automatic fallback when the focus check is unavailable, so the
+# overlay does not sit on top of every window all the time.
+DRAW_ONLY_WHILE_DEMO_PLAYING = True
+
+# How long the overlay keeps drawing after CS2 stops reporting a playback tick.
+# Short enough to hide promptly when a demo is closed, long enough that one
+# dropped netcon query does not make the overlay flicker.
+DEMO_ACTIVE_TIMEOUT = 2.0
 
 FOCUS_POLL_INTERVAL_MS = 200     # How often the foreground window is checked
 

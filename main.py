@@ -52,7 +52,7 @@ if __name__ == "__main__":
         f"{src.config.NETCON_PORT}` so the overlay can read the playback tick."
     )
     print(
-        "[Overlay] Only drawn while CS2 is focused; press "
+        "[Overlay] Only drawn while CS2 is focused and replaying a demo; press "
         f"{src.config.OVERLAY_FORCE_KEY} to force it on regardless."
     )
 

@@ -179,7 +179,8 @@ If the tool starts before CS2, it waits and retries until the port is available.
 
 ### 5.1 When the overlay is visible
 
-The overlay is only drawn while CS2 is the **focused** window:
+The overlay is only drawn while CS2 is the **focused** window *and* a demo is
+being replayed:
 
 - The foreground window is polled every `FOCUS_POLL_INTERVAL_MS` (200 ms) using
   `GetForegroundWindow` plus the process image name. That is read-only Win32
@@ -188,14 +189,20 @@ The overlay is only drawn while CS2 is the **focused** window:
   draws it again. The overlay window is never activated
   (`WindowDoesNotAcceptFocus`), so clicking or dragging a panel cannot steal
   focus from the game.
-- Nothing is drawn before a demo has been parsed
-  (`REQUIRE_DEMO_BEFORE_DRAWING`), so starting the tool early does not put
-  anything on screen while you are still in the menus.
+- Nothing is drawn before a demo has been parsed, and the overlay hides again
+  as soon as CS2 stops reporting a playback tick — i.e. when the demo is
+  closed, playback ends and the demo unloads, or the game exits
+  (`DRAW_ONLY_WHILE_DEMO_PLAYING`). Closing a demo therefore cleans the screen
+  immediately, even while the tool keeps running.
+- A **paused** demo still reports its tick, so pausing to read the graph keeps
+  the overlay visible. The tick timeout is `DEMO_ACTIVE_TIMEOUT` (2 s), short
+  enough to hide promptly and long enough that one dropped netcon query does not
+  make the overlay flicker.
 - If the focus check cannot work (non-Windows, or the foreground process cannot
   be identified — e.g. CS2 runs elevated while the tool does not), the tool
-  falls back to "draw only once a demo is loaded" instead of drawing over
-  everything. Set `FOCUS_ONLY_WHEN_CS2_FOCUSED = False` to disable the focus
-  check entirely.
+  falls back to "draw only while a demo is being replayed" instead of drawing
+  over everything. Set `FOCUS_ONLY_WHEN_CS2_FOCUSED = False` to disable the
+  focus check entirely.
 - The gate is never a lock-in: `F3` (`OVERLAY_FORCE_KEY`) forces the overlay on
   regardless of focus or demo state, and all overlay hotkeys stay available
   while it is hidden. Pressing `F3` again returns to the automatic behavior.
@@ -325,7 +332,8 @@ WEAPON_ACCURACY_VELOCITY = {
 | `GSI_CONFIG_NAME` | Filename used by `--install-gsi` |
 | `GSI_STALE_SECONDS` | GSI data older than this falls back to manual switching |
 | `FOCUS_ONLY_WHEN_CS2_FOCUSED` | Only draw while CS2 is the foreground window (`False` = always draw) |
-| `REQUIRE_DEMO_BEFORE_DRAWING` | Never draw before a demo has been parsed (also the fallback gate) |
+| `DRAW_ONLY_WHILE_DEMO_PLAYING` | Only draw while a parsed demo is still being replayed by CS2 (also the fallback gate) |
+| `DEMO_ACTIVE_TIMEOUT` | How long a missing playback tick is tolerated before the overlay hides (seconds) |
 | `FOCUS_POLL_INTERVAL_MS` | How often the foreground window is checked (milliseconds) |
 | `CS2_PROCESS_NAMES` / `CS2_WINDOW_TITLES` | How CS2 is recognized as the focused application |
 | `PLAYER_NEXT_KEY` / `PLAYER_AUTO_KEY` | Cycle player / toggle auto-follow hotkeys |
@@ -356,13 +364,16 @@ offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
   This affects demos from newer CS2 builds even when only `tick` is requested.
 - **Overlay is invisible** — make sure CS2 is in Windowed or Fullscreen
   Windowed, not exclusive fullscreen.
-- **Overlay never appears even with CS2 open** — it is only drawn while
-  CS2 is the focused window *and* a demo has been parsed (the terminal shows
-  when parsing finishes). If you renamed the CS2 executable, add the file name
+- **Overlay never appears even with CS2 open** — it is only drawn while CS2 is
+  the focused window *and* a demo is loaded in it (the terminal shows when
+  parsing finishes, and `[Ready] Use CS2's normal demo controls...` when the
+  tick is being followed). If it disappears the moment you close a demo, that is
+  the intended behaviour. If you renamed the CS2 executable, add the file name
   to `CS2_PROCESS_NAMES`; if CS2 is started as administrator while the tool is
   not, the process name cannot be read and the window title from
   `CS2_WINDOW_TITLES` is used instead. Set `FOCUS_ONLY_WHEN_CS2_FOCUSED = False`
-  to rule the focus check out.
+  (or `DRAW_ONLY_WHILE_DEMO_PLAYING = False`) to rule a gate out, and press
+  `F3` for the manual override.
 - **Stuck on "waiting for CS2" / nothing follows** — the network console is not
   reachable. Confirm CS2 was started with `-insecure -netconport 2121`, that the
   port matches `NETCON_PORT`, and (on Windows) try adding `-tools`. Another
@@ -414,7 +425,8 @@ This fork is based on
   spectate in CS2 (`--install-gsi`), and it falls back to manual `F9`/`F11`
   switching otherwise
 - Focus-aware visibility: the overlay is only drawn while CS2 is the foreground
-  window, and only after a demo has been loaded (`src/focus.py`)
+  window and actually replaying a demo; closing the demo hides it again
+  (`src/focus.py`, `src/state.py` `demo_playback`)
 - An offline stats exporter (`export_stats.py`, `src/stats.py`)
 
 The mouse trail, keys overlay and velocity graph themselves come from the

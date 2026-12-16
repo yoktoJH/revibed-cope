@@ -11,6 +11,7 @@ from .state import (
     velocity_show_flag,
     mouse_offset_flag,
     demo_ready,
+    demo_playback,
     force_show_flag,
 )
 
@@ -444,12 +445,11 @@ class PlayerOverlay:
     """Small always-on label showing which player is being tracked."""
 
     def __init__(self):
-        screen_width, _ = get_screen_size()
         self.width = 520
         self.height = 40
-        self.rect = QRect(
-            int((screen_width - self.width) / 2), 12, self.width, self.height
-        )
+        # Anchored to the top-left corner of the screen (the other panels start
+        # further in), so the label never sits over the middle of the view.
+        self.rect = QRect(12, 12, self.width, self.height)
         self.name = ""
         self.mode = ""
 
@@ -536,10 +536,10 @@ class OverlayManager(QWidget):
     def should_draw(self):
         """Whether the overlay may paint right now.
 
-        Hidden whenever CS2 is known not to be focused, and until a demo has
-        been loaded (which doubles as the fallback when the focus check is not
-        supported). While the focus state is unknown, keep drawing. The
-        ``OVERLAY_FORCE_KEY`` manual override always wins.
+        Needs a demo that is both parsed and still being replayed by CS2, plus
+        CS2 being the focused window (which doubles as the fallback when the
+        focus check is not supported). While the focus state is unknown, keep
+        drawing. The ``OVERLAY_FORCE_KEY`` manual override always wins.
         """
         # Manual override (OVERLAY_FORCE_KEY): the user asked for the overlay,
         # show it no matter what the focus check or the demo gate says.
@@ -549,11 +549,22 @@ class OverlayManager(QWidget):
         # moves a panel, even if focus reporting is momentarily inconclusive.
         if self.dragging_overlay is not None:
             return True
-        if REQUIRE_DEMO_BEFORE_DRAWING and not demo_ready.is_set():
+        if DRAW_ONLY_WHILE_DEMO_PLAYING and not self.demo_is_live():
             return False
         if not FOCUS_ONLY_WHEN_CS2_FOCUSED:
             return True
         return self.cs2_focused is not False
+
+    @staticmethod
+    def demo_is_live():
+        """True while a parsed demo is still being replayed by CS2.
+
+        CS2 only answers the playback tick while a demo is loaded, so a closed
+        demo (or a closed game) lets the tick go stale and the overlay hides.
+        """
+        if not demo_ready.is_set():
+            return False
+        return demo_playback.active(DEMO_ACTIVE_TIMEOUT)
 
     def refresh(self):
         """Repaint, including one last frame when the overlay just hid."""
