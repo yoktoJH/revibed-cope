@@ -14,7 +14,7 @@ from .buttons import extract_buttons
 from .cs2_paths import find_demo_file
 from .gsi import gsi_state
 from .netcon import NetconClient
-from .state import player_selection
+from .state import player_selection, demo_ready
 
 # Each usercmd button-state field covers 32 button bits (_1: 0-31, _2: 32-63, _3: 64-95)
 BUTTON_STATE_PROPS = (
@@ -534,6 +534,10 @@ def play_demo(overLay):
         overLay.player_overlay.set_player(
             first["name"], player_selection.snapshot()["mode"]
         )
+
+        # The overlay now has data it can draw. It still stays hidden until CS2
+        # is the focused window (see src/focus.py and REQUIRE_DEMO_BEFORE_DRAWING).
+        demo_ready.set()
 
         netcon = netcon or _connect_netcon()
         reported = follow_playback(netcon, player_tables, shots_by_player, overLay)

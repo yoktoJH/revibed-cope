@@ -177,6 +177,29 @@ If port `47321` is taken, change it in both the cfg and `GSI_PORT` in
 
 If the tool starts before CS2, it waits and retries until the port is available.
 
+### 5.1 When the overlay is visible
+
+The overlay is only drawn while CS2 is the **focused** window:
+
+- The foreground window is polled every `FOCUS_POLL_INTERVAL_MS` (200 ms) using
+  `GetForegroundWindow` plus the process image name. That is read-only Win32
+  usage — **no administrator rights, driver or hooking** are involved.
+- Switching to another window clears the overlay right away; going back to CS2
+  draws it again. The overlay window is never activated
+  (`WindowDoesNotAcceptFocus`), so clicking or dragging a panel cannot steal
+  focus from the game.
+- Nothing is drawn before a demo has been parsed
+  (`REQUIRE_DEMO_BEFORE_DRAWING`), so starting the tool early does not put
+  anything on screen while you are still in the menus.
+- If the focus check cannot work (non-Windows, or the foreground process cannot
+  be identified — e.g. CS2 runs elevated while the tool does not), the tool
+  falls back to "draw only once a demo is loaded" instead of drawing over
+  everything. Set `FOCUS_ONLY_WHEN_CS2_FOCUSED = False` to disable the focus
+  check entirely.
+- The gate is never a lock-in: `F3` (`OVERLAY_FORCE_KEY`) forces the overlay on
+  regardless of focus or demo state, and all overlay hotkeys stay available
+  while it is hidden. Pressing `F3` again returns to the automatic behavior.
+
 ---
 
 ## 6. Controls
@@ -193,6 +216,18 @@ these overlay keys:
 | `F5`  | Re-center the mouse overlay |
 | `F9`  | Switch to the next demo player (turns auto-follow off) |
 | `F11` | Toggle auto-follow (GSI) on / off |
+| `F3`  | Toggle manual override: keep the overlay visible even when CS2 is not focused |
+
+Every hotkey is handled by a global listener that is independent of the focus
+check, so all of them keep working while the overlay is hidden. `F3` is the
+manual override for the visibility gate itself (see § 5.1); press it again to go
+back to the automatic focus behavior.
+
+Where the F-keys come from: `F10` is CS2's default bind for the exit dialog and
+`F12` is Steam's default screenshot key, so neither is used. `F2` is left alone
+because `Shift+F2` opens CS2's demo player (`demoui`) and the global listener
+cannot tell a bare `F2` from `Shift+F2`. `F3` and `F4` are unbound in CS2 and
+have no default Shift combinations, so they are safe (`F4` is kept free).
 
 You can drag the keys panel and the velocity graph with the mouse. All keys and
 colors are configurable in `src/config.py`.
@@ -289,6 +324,10 @@ WEAPON_ACCURACY_VELOCITY = {
 | `GSI_HOST` / `GSI_PORT` | Local address the GSI config posts to (must match the cfg) |
 | `GSI_CONFIG_NAME` | Filename used by `--install-gsi` |
 | `GSI_STALE_SECONDS` | GSI data older than this falls back to manual switching |
+| `FOCUS_ONLY_WHEN_CS2_FOCUSED` | Only draw while CS2 is the foreground window (`False` = always draw) |
+| `REQUIRE_DEMO_BEFORE_DRAWING` | Never draw before a demo has been parsed (also the fallback gate) |
+| `FOCUS_POLL_INTERVAL_MS` | How often the foreground window is checked (milliseconds) |
+| `CS2_PROCESS_NAMES` / `CS2_WINDOW_TITLES` | How CS2 is recognized as the focused application |
 | `PLAYER_NEXT_KEY` / `PLAYER_AUTO_KEY` | Cycle player / toggle auto-follow hotkeys |
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | Overlay resolution; `None` = auto |
 | `KEY_LAYOUT_SCALE`, `MOUSE_LAYOUT_SCALE`, `VELOCITY_LAYOUT_SCALE` | Overlay scales |
@@ -296,6 +335,7 @@ WEAPON_ACCURACY_VELOCITY = {
 | `MOUSE_TRAIL_DURATION`, `VELOCITY_TRAIL_DURATION` | Trail / graph time window (seconds) |
 | `KEY_HOLD_DURATION` | How long a weapon-switch key stays lit |
 | `MOUSE_CENTER_KEY`, `MOUSE_TOGGLE_KEY`, `KEY_TOGGLE_KEY`, `VELOCITY_TOGGLE_KEY` | Overlay hotkeys |
+| `OVERLAY_FORCE_KEY` | Manual override that keeps the overlay on regardless of CS2 focus |
 | `SHOT_HIT_WINDOW_TICKS` | Overlay tick window used to match a shot to a hit |
 | `MAX_CATCHUP_TICKS` | Tick jump above which trails reset (seek/respawn) |
 | `VERBOSE` | Print per-poll debug info (leave `False`) |
@@ -316,6 +356,13 @@ offline exporter has its own hit window (`HIT_WINDOW_TICKS`) there as well.
   This affects demos from newer CS2 builds even when only `tick` is requested.
 - **Overlay is invisible** — make sure CS2 is in Windowed or Fullscreen
   Windowed, not exclusive fullscreen.
+- **Overlay never appears even with CS2 open** — it is only drawn while
+  CS2 is the focused window *and* a demo has been parsed (the terminal shows
+  when parsing finishes). If you renamed the CS2 executable, add the file name
+  to `CS2_PROCESS_NAMES`; if CS2 is started as administrator while the tool is
+  not, the process name cannot be read and the window title from
+  `CS2_WINDOW_TITLES` is used instead. Set `FOCUS_ONLY_WHEN_CS2_FOCUSED = False`
+  to rule the focus check out.
 - **Stuck on "waiting for CS2" / nothing follows** — the network console is not
   reachable. Confirm CS2 was started with `-insecure -netconport 2121`, that the
   port matches `NETCON_PORT`, and (on Windows) try adding `-tools`. Another
@@ -366,6 +413,8 @@ This fork is based on
   fly. With a Game State Integration config it auto-follows the player you
   spectate in CS2 (`--install-gsi`), and it falls back to manual `F9`/`F11`
   switching otherwise
+- Focus-aware visibility: the overlay is only drawn while CS2 is the foreground
+  window, and only after a demo has been loaded (`src/focus.py`)
 - An offline stats exporter (`export_stats.py`, `src/stats.py`)
 
 The mouse trail, keys overlay and velocity graph themselves come from the

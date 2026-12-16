@@ -4,7 +4,15 @@ from PyQt5.QtWidgets import QApplication, QWidget
 
 from .config import *
 
-from .state import mouse_show_flag, key_show_flag, velocity_show_flag, mouse_offset_flag
+from .focus import FocusMonitor
+from .state import (
+    mouse_show_flag,
+    key_show_flag,
+    velocity_show_flag,
+    mouse_offset_flag,
+    demo_ready,
+    force_show_flag,
+)
 
 KEY_LAYOUT_WIDTH = 410
 KEY_LAYOUT_HEIGHT = 320
@@ -465,9 +473,16 @@ class OverlayManager(QWidget):
     def __init__(self):
         super().__init__()
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setWindowFlags(
-            Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        )
+        # Never activate the overlay window: it must not pull focus away from
+        # CS2, otherwise clicking/dragging it would hide the overlay (it is only
+        # drawn while CS2 is focused) and the game would lose keyboard input.
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+
+        flags = Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+        no_focus = getattr(Qt, "WindowDoesNotAcceptFocus", None)
+        if no_focus is not None:
+            flags |= no_focus
+        self.setWindowFlags(flags)
 
         self.setGeometry(0, 0, *get_screen_size())
         self.setWindowTitle("CS2 Overlay Manager")
@@ -480,13 +495,72 @@ class OverlayManager(QWidget):
         self.dragging_overlay = None
         self.drag_offset = None
 
-        self.timer = QTimer()
-        self.timer.timeout.connect(self.update)
+        self.focus_monitor = FocusMonitor(CS2_PROCESS_NAMES, CS2_WINDOW_TITLES)
+        # None = unknown (check unavailable / no foreground window), so the
+        # overlay keeps drawing and only hides when another window is known.
+        self.cs2_focused = None
+        if not self.focus_monitor.supported:
+            print(
+                "[Focus] Foreground-window detection is unavailable on this "
+                "platform; the overlay will only be drawn once a demo has been "
+                "loaded."
+            )
+
+        # The overlay was visible on the previous frame, so the first timer tick
+        # still repaints (and clears the window if it must stay hidden).
+        self._was_visible = True
+
+        self.focus_timer = QTimer(self)
+        self.focus_timer.timeout.connect(self.poll_focus)
+        self.focus_timer.start(max(50, int(FOCUS_POLL_INTERVAL_MS)))
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
         self.timer.start(50)
 
     def closeEvent(self, event):
         self.timer.stop()
+        self.focus_timer.stop()
         super().closeEvent(event)
+
+    def poll_focus(self):
+        """Refresh whether CS2 is the foreground window and repaint on change."""
+        focused = self.focus_monitor.is_cs2_focused()
+        if focused == self.cs2_focused:
+            return
+        self.cs2_focused = focused
+        if VERBOSE:
+            print(f"[Focus] CS2 focused: {focused}")
+        self.update()
+
+    def should_draw(self):
+        """Whether the overlay may paint right now.
+
+        Hidden whenever CS2 is known not to be focused, and until a demo has
+        been loaded (which doubles as the fallback when the focus check is not
+        supported). While the focus state is unknown, keep drawing. The
+        ``OVERLAY_FORCE_KEY`` manual override always wins.
+        """
+        # Manual override (OVERLAY_FORCE_KEY): the user asked for the overlay,
+        # show it no matter what the focus check or the demo gate says.
+        if force_show_flag.is_set():
+            return True
+        # Dragging always wins: the overlay must stay visible while the user
+        # moves a panel, even if focus reporting is momentarily inconclusive.
+        if self.dragging_overlay is not None:
+            return True
+        if REQUIRE_DEMO_BEFORE_DRAWING and not demo_ready.is_set():
+            return False
+        if not FOCUS_ONLY_WHEN_CS2_FOCUSED:
+            return True
+        return self.cs2_focused is not False
+
+    def refresh(self):
+        """Repaint, including one last frame when the overlay just hid."""
+        visible = self.should_draw()
+        if visible or self._was_visible:
+            self._was_visible = visible
+            self.update()
 
     def mousePressEvent(self, event):
         pos = event.pos()
@@ -509,6 +583,9 @@ class OverlayManager(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        if not self.should_draw():
+            self.clear_frame(painter)
+            return
         # Draw order: velocity -> keys -> mouse -> player label
         if velocity_show_flag.is_set():
             self.velocity_overlay.paint(painter)
@@ -517,3 +594,10 @@ class OverlayManager(QWidget):
         if mouse_show_flag.is_set():
             self.mouse_overlay.paint(painter)
         self.player_overlay.paint(painter)
+
+    @staticmethod
+    def clear_frame(painter: QPainter):
+        """Erase the last frame so nothing stays on screen while hidden."""
+        painter.setCompositionMode(QPainter.CompositionMode_Source)
+        painter.fillRect(painter.window(), Qt.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode_SourceOver)

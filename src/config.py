@@ -33,6 +33,28 @@ GSI_CONFIG_NAME = "gamestate_integration_cs2overlay.cfg"
 GSI_STALE_SECONDS = 15.0         # Ignore GSI data older than this (falls back to manual)
 
 
+######################### Visibility / focus #########################
+
+# Only draw the overlay while CS2 is the foreground (focused) window, so it
+# never covers other applications. The check is read-only Win32 usage
+# (GetForegroundWindow + the foreground process image name) and needs no
+# administrator rights, no driver and no hooking.
+FOCUS_ONLY_WHEN_CS2_FOCUSED = True
+
+# Never draw before a demo has been parsed and is being followed. This is also
+# the automatic fallback when the focus check is unavailable (non-Windows, or
+# the focused process cannot be identified), so the overlay does not sit on top
+# of every window all the time.
+REQUIRE_DEMO_BEFORE_DRAWING = True
+
+FOCUS_POLL_INTERVAL_MS = 200     # How often the foreground window is checked
+
+# Process image name / window title used to recognize CS2. The title is only a
+# fallback for when the process name cannot be read (e.g. CS2 runs elevated).
+CS2_PROCESS_NAMES = ("cs2.exe",)
+CS2_WINDOW_TITLES = ("counter-strike 2",)
+
+
 ######################### Tunable parameters #########################
 
 SCREEN_WIDTH = 2560             # Screen resolution (None = auto-detect primary screen)
@@ -59,12 +81,27 @@ VERBOSE = False                 # True = print per-poll debug info
 
 ######################### Control keys #########################
 
+# F-key notes, so this is not "fixed" back to a broken key later:
+#   F10      - CS2 binds it to the exit dialog; never use it for an overlay key.
+#   F12      - Steam's default screenshot key.
+#   F2       - bare F2 is unbound, but Shift+F2 opens CS2's demo player
+#              (demoui) and a global key listener cannot tell the two apart, so
+#              pressing the demo panel hotkey would also fire the overlay key.
+#   F3, F4   - unbound in CS2 and have no default Shift+ combinations, so they
+#              are safe: no modifier guard needed (verified against the CS2
+#              default bind list; Shift+F2 is the only demo-related combo).
 MOUSE_CENTER_KEY = 'F5'         # Re-center the mouse overlay
 MOUSE_TOGGLE_KEY = 'F6'         # Show/hide mouse overlay
 KEY_TOGGLE_KEY = 'F7'           # Show/hide keys overlay
 VELOCITY_TOGGLE_KEY = 'F8'      # Show/hide velocity overlay
 PLAYER_NEXT_KEY = 'F9'          # Switch to the next demo player (manual override)
 PLAYER_AUTO_KEY = 'F11'         # Toggle auto-follow (GSI) on/off
+
+# Manual visibility override: keeps the overlay drawn even when CS2 is not the
+# focused window (and before a demo is loaded). Hotkeys keep working while the
+# overlay is hidden, so this is always reachable. Press again to go back to the
+# automatic focus gating. F4 is free if this ever needs to move.
+OVERLAY_FORCE_KEY = 'F3'
 
 ######################### Component colors #########################
 

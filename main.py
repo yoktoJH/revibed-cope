@@ -51,6 +51,10 @@ if __name__ == "__main__":
         "[Hint] Start CS2 with `-insecure -netconport "
         f"{src.config.NETCON_PORT}` so the overlay can read the playback tick."
     )
+    print(
+        "[Overlay] Only drawn while CS2 is focused; press "
+        f"{src.config.OVERLAY_FORCE_KEY} to force it on regardless."
+    )
 
     if src.config.GSI_ENABLED:
         listening = gsi.start(src.config.GSI_HOST, src.config.GSI_PORT)

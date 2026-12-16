@@ -6,6 +6,14 @@ velocity_show_flag = threading.Event()
 
 mouse_offset_flag = threading.Event()
 
+# Set once a demo has been parsed and the overlay has data to draw. The window
+# stays hidden before that (see REQUIRE_DEMO_BEFORE_DRAWING in config.py).
+demo_ready = threading.Event()
+
+# Manual visibility override (OVERLAY_FORCE_KEY): draw even when the focus/demo
+# gate would hide the overlay.
+force_show_flag = threading.Event()
+
 
 class PlayerSelection:
     """Thread-safe holder of the demo player the overlay is currently showing.

@@ -16,6 +16,10 @@ it falls back to manual player switching with `F9` (next player) and `F11`
 You can start it with no demo path (`python main.py`): it asks CS2 which demo is
 being replayed, locates that file and parses it automatically.
 
+The overlay only appears while CS2 is the focused window and a demo has been
+loaded, so it never covers other applications. Press `F3` to force it on
+regardless. See [USAGE.md § 5.1](USAGE.md#51-when-the-overlay-is-visible).
+
 ## 🤝 Contributing and use
 
 All of the changes in this repo were made by AI so I do not really care what you do with it.
